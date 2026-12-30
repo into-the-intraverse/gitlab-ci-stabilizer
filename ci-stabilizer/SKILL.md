@@ -55,26 +55,32 @@ them in your analysis. The fields that carry the evidence:
 For every group, read at least one full log, not only `error_lines`: the first error is often far above the
 last. Then read the code or CI config the log points at. When a failure is tied to one merge request, read its change
 too: `git fetch origin refs/merge-requests/<iid>/head`, then `git diff origin/<default_branch>...FETCH_HEAD`.
-Choose one:
+The verdicts:
 
 - **instability**: the result does not depend on the change under test.
-- **logic**: the change under test is wrong.
+- **logic**: the code is wrong: the change under test, or a change that is already merged.
 - **exposed**: the change is fine, but it is the first to hit a defect that was already there: in an old test, in the CI
   setup, or in product code it did not touch.
 - **unclear**: the evidence does not decide. Say what would decide it. This is a good answer, a guess is not.
 
-| Evidence | Points to |
-|---|---|
-| Passed on the same commit without a change | instability, strongly |
-| Same error on unrelated merge requests or the default branch | instability, or a bug already merged: check which |
-| Only one merge request, fails every time, passes elsewhere | tied to that change: logic or exposed, see below |
-| Fails everywhere since a certain commit was merged | tied to that commit: logic or exposed, see below |
-| Fails every time everywhere since some moment, no related commit | something outside the repo changed: an unpinned tool, image or service |
+Take these rules in order and stop at the first that fits. Do not judge by how alarming the log looks: a crash can be
+flaky, and a harmless looking assertion can be a real bug.
 
-The error text alone proves little. A timeout can be a slow runner or an endless loop in the new code; a
-refused connection can be a slow service or a wrong port. Let the evidence above decide.
+| # | What the data shows | Verdict | What to do |
+|---|---|---|---|
+| 1 | The runner, network, disk, memory or a download failed, in any step, also while compiling | instability (infrastructure) | Report who has to act. Prepare a fix only if it happened in 2 or more pipelines and `references/fixes.md` has one for this repository |
+| 2 | A compiler, type checker or linter rejects the code, on one branch only, and `commits_passed_without_change` is 0 | logic | Name the file and line, leave it to the author. Do not analyse further |
+| 3 | `commits_passed_without_change` is 1 or more | instability (flaky) | Find the cause. In a test or the CI setup: prepare a fix. In product code, such as a race: report it, users can hit it too. Not found: report it |
+| 4 | The error is on one branch only, it came in every one of 2 or more runs (retries, or several commits), and the job passes elsewhere | logic or exposed | See "Logic or exposed?" below |
+| 5 | The same error on 2 or more unrelated branches, or on the default branch | depends on the shared cause | Something outside the repository changed, such as an unpinned tool, image or service: instability, prepare a fix. A merged commit broke it: logic, report "the default branch is broken" and the commit |
+| 6 | Anything else, above all a single failed run that nobody repeated | unclear | Report only, and ask for a re-run of the job. That the job passes on the default branch does not change this |
 
-**Logic or exposed?** Both fail only with the change, so counting failures cannot tell them apart. Calling an exposed
+Rule 1 is not for a job or test that ran into its time limit, nor for a service that the job itself starts, such as a
+database: the cause can be the code or the job's script. Go on with rule 2.
+
+Every verdict in the report names its rule, the log line and the jobs that prove it.
+
+**Logic or exposed?** (rule 4) Both fail only with the change, so counting failures cannot tell them apart. Calling an exposed
 defect logic sends the author to look for a bug in code that is right; the opposite lets a broken change pass.
 A failure outside the diff proves nothing by itself: the change may have broken something the old code rightly relied on.
 Ask who broke the contract:
@@ -89,9 +95,6 @@ Ask who broke the contract:
 If you cannot run it, reason from the code and mark the verdict "likely, not reproduced". If step 1 or 3 has no answer, it
 is unclear.
 
-A flaky test is instability, but look at why it is flaky. If the race is in the product code and not in the
-test, say so clearly: users can hit it too.
-
 ## 3. Decide what to fix
 
 Prepare a fix for a cause that is instability, or exposed in a test or the CI setup, can be fixed in this repository, and is not covered yet. Skip:
@@ -100,7 +103,8 @@ Prepare a fix for a cause that is instability, or exposed in a test or the CI se
 - causes whose MR was **closed** without merging: the team said no. Mention it, do not propose it again.
 - a **merged** fix, unless failures happened after `merged_at` on commits that contain it.
 - logic errors. Report them to the author; do not fix someone's feature in a stability MR.
-- **exposed** defects in product code: a fix changes how the product behaves, so its owner decides. Report the place, the
+- **unclear** failures.
+- **exposed** or flaky defects in product code: a fix changes how the product behaves, so its owner decides. Report the place, the
   cause and a suggested fix.
 - causes outside the repository (runner machines, GitLab itself). Say who has to act and on what.
 
@@ -179,7 +183,7 @@ that it explains itself: an old defect that this change exposed.
 # CI failures: <project>, <scope>
 <one or two sentences: how many failures, how many causes, what needs a human>
 
-| Cause | Verdict | Failures | Branches | Action |
+| Cause | Verdict and rule | Failures | Branches | Action |
 |---|---|---|---|---|
 
 ## <Cause>

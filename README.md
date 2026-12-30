@@ -108,3 +108,15 @@ A fix that is already open, or was closed in the last 30 days, is not proposed a
 they did not touch. It needs pytest:
 
     uv run --no-project --with pytest python tests/exposed_scenario.py <empty dir>
+
+### Measure the verdicts of a model
+
+`tests/verdict_eval.py` has 24 failures with a known right verdict. It works with any agent, because the agent only has
+to write `verdicts.json`. With Pi and your own model (set up in `~/.pi/agent/models.json` as the provider `company`):
+
+    python tests/verdict_eval.py prepare /tmp/run1
+    cd /tmp/run1/shop && pi --print --no-session --provider company --model <name> "$(cat ../task.md)" < /dev/null
+    cd - && python tests/verdict_eval.py grade /tmp/run1
+
+Repeat it a few times, because the answers vary. `--no-skill` measures the model without the rules, `--skill <folder>`
+another version of the skill, and `--cases tuning` the 12 cases that may be used to improve the rules.
