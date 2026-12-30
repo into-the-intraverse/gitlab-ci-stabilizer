@@ -8,6 +8,8 @@ Reads <out>/fixes/<slug>/ with three files:
 
 Each patch is applied in a temporary worktree of the freshly fetched default branch, so the current
 checkout is never touched. Branches are always named ci-stabilizer/<slug>; nothing is ever force-pushed.
+
+If <out>/report.md exists already, as in a scheduled pipeline, the result of every fix is added to it.
 """
 
 import argparse
@@ -24,6 +26,7 @@ from collect import LABEL
 from gitlab_client import GitLabClient, GitLabError
 
 CI_FILE = ".gitlab-ci.yml"
+REPORT_HEADING = "## Merge requests of this run"
 
 
 class FixError(Exception):
@@ -44,15 +47,15 @@ def main():
         print("No fixes to publish.")
         return
     if len(fixes) > args.max_mrs:
-        sys.exit(f"{len(fixes)} fixes, but --max-mrs is {args.max_mrs}. Keep the most valuable ones.")
+        stop(args, f"{len(fixes)} fixes, but --max-mrs is {args.max_mrs}. Keep the most valuable ones.")
 
     client = GitLabClient.from_environment(args.project)
     if not client.token:
-        sys.exit("GITLAB_TOKEN is not set. Opening merge requests needs the api scope.")
+        stop(args, "GITLAB_TOKEN is not set. Opening merge requests needs the api scope.")
     try:
         target = client.get()["default_branch"]
     except GitLabError as error:
-        sys.exit(str(error))
+        stop(args, str(error))
 
     results = []
     for fix in fixes:
@@ -65,8 +68,34 @@ def main():
         for name in result.get("files", []):
             print(f"    {name}")
     (out / "published.json").write_text(json.dumps(results, indent=2, ensure_ascii=False), encoding="utf-8")
+    add_to_report(args, [describe(result) for result in results])
     if any(r["status"] == "failed" for r in results):
         sys.exit(1)
+
+
+def stop(args, reason):
+    add_to_report(args, [f"None was opened: {one_line(reason)}"])
+    sys.exit(reason)
+
+
+def describe(result):
+    if result["status"] == "failed":
+        return f"`{result['fix']}`: not opened, {one_line(result['error'])}"
+    return f"`{result['fix']}`: {result['status']}, {result.get('url')}"
+
+
+def one_line(text):
+    return " ".join(text.split())
+
+
+def add_to_report(args, lines):
+    """The report may be older than the merge requests. A second run replaces what the first one added."""
+    report = Path(args.out) / "report.md"
+    if args.dry_run or not report.exists():
+        return
+    text = report.read_text(encoding="utf-8").split(f"\n{REPORT_HEADING}\n")[0].rstrip()
+    items = "\n".join(f"- {line}" for line in lines)
+    report.write_text(f"{text}\n\n{REPORT_HEADING}\n\n{items}\n", encoding="utf-8")
 
 
 def publish_fix(client, fix, target, dry_run):

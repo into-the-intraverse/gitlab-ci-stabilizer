@@ -51,4 +51,6 @@ ci-stabilizer:publish:
   environment: { name: ci-stabilizer, action: access }
   script:
     - python $SKILL_DIR/scripts/publish.py
+  # Also runs when a fix was refused and the script failed.
+  after_script:
     - cat .ci-stabilizer/report.md
