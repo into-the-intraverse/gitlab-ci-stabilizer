@@ -22,7 +22,7 @@ import job_log
 from gitlab_client import GitLabClient, GitLabError
 
 LABEL = "ci-stabilizer"
-KNOWN_FIX_DAYS = 30
+KNOWN_FIX_DAYS = 180
 WORKERS = 8
 NO_TOKEN = "GITLAB_TOKEN is not set. Reading needs the read_api scope; opening merge requests needs api."
 

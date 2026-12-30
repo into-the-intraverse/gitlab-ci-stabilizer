@@ -48,7 +48,7 @@ them in your analysis. The fields that carry the evidence:
 | `refs` | where it failed: one merge request, or many unrelated ones |
 | `job_runs_in_scope`, `job_runs_on_default_branch` | how often the job passes otherwise |
 | `passing_job` | a passing run of the job, if possible the last before the failures began; compare its log |
-| `known_fix_mrs` | fixes this skill proposed in the last 30 days, also closed ones |
+| `known_fix_mrs` | fixes this skill proposed in the last 180 days, also closed ones |
 
 ## 2. Classify
 
@@ -188,7 +188,13 @@ that it explains itself: an old defect that this change exposed.
 
 ## <Cause>
 <verdict and confidence; evidence; key log line; links to jobs; the fix, its MR, or who has to act>
+
+## Suggested additions to fixes.md
+<only for a cause of instability that has no entry there: how it looks, what fixes it, what only hides it>
 ```
+
+Leave the last section out when there is nothing to add. It must hold for other failures too, not only for this one.
+Never change `references/fixes.md` yourself: a person decides what goes in.
 
 Order: instability first, by number of failures, then exposed, then unclear, then logic. State the scope limits: failures not
 analysed, logs that could not be read. When nothing failed, say that in one line.

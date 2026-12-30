@@ -92,7 +92,7 @@ network rules can really stop a job from reaching other systems.
 ## What it never does
 
 It never merges, never force-pushes, never touches your checkout, and opens at most 5 draft merge requests per run.
-A fix that is already open, or was closed in the last 30 days, is not proposed again.
+A fix that is already open, or was closed in the last 180 days, is not proposed again.
 
 ## Develop
 
