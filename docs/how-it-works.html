@@ -1,0 +1,123 @@
+<!DOCTYPE html>
+<html lang="ru"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CI stabilizer для GitLab</title>
+<meta name="claude:search" content="Командная инструкция к скиллу ci-stabilizer для Claude Code: как он собирает упавшие джобы GitLab CI, отличает нестабильность от багов и открывает черновые merge request. Команды для ручного запуска, настройка ночного расписания, защита и результаты проверки. Гайд, how-to, flaky CI.">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600&family=Outfit:wght@600&display=swap">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0b1726);--ink:light-dark(#10223a,#e8f1f8);--soft:light-dark(#e6f3fb,#13263b);--line:light-dark(#c3d9e8,#2b4560);--sky:#4fb3e8;--hot:#ff7a1a}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-padding-top:24px}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3,.n{font-family:Outfit,Inter,sans-serif;font-weight:600;line-height:1.1;margin:0}
+h1{font-size:clamp(32px,5vw,52px);line-height:1.05;max-width:18ch}h2{font-size:clamp(25px,3vw,34px);margin-bottom:18px}h3{font-size:19px;margin-bottom:6px}
+p{margin:0 0 12px;max-width:68ch}ul{margin:0;padding-left:20px;max-width:68ch}li{margin-bottom:7px}
+.band{padding:clamp(30px,4.5vw,64px) max(5vw,16px)}.band>*{max-width:1160px;margin-inline:auto}.band>p,.band>ul{max-width:1160px}.band>p>span{display:block;max-width:68ch}
+.top{background:var(--sky);color:#10223a}.soft{background:var(--soft)}
+.hero{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,6fr);gap:clamp(24px,4vw,56px);align-items:center}
+.hero p{margin-top:18px;font-size:17px}
+.card{background:#fff;color:#10223a;padding:clamp(16px,2.4vw,28px)}
+.row{display:grid;grid-template-columns:minmax(0,1fr) 34px;gap:2px 10px;padding:7px 0;font-size:15px;line-height:1.35}
+.bar{grid-column:1;height:12px;background:var(--sky)}.logic .bar{background:var(--hot)}.row .n{grid-row:1/3;grid-column:2;align-self:end;font-size:21px;text-align:right}
+.row small{font-size:13px;display:block}.card h3{margin:14px 0 4px}.card h3:first-child{margin-top:0}
+.hero .cap{font-size:13px;margin:14px 0 0}
+nav{display:flex;gap:22px;overflow-x:auto;padding:12px max(5vw,16px);border-bottom:1px solid var(--line)}nav a{flex:none;color:inherit;padding:10px 0}
+.g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,215px),1fr));gap:26px 34px}
+.g p{margin:0}
+pre{margin:0;padding:16px 18px;background:#10223a;color:#e8f1f8;overflow-x:auto;font:14px/1.6 ui-monospace,Consolas,monospace}
+code{font-family:ui-monospace,Consolas,monospace;font-size:.92em;overflow-wrap:anywhere}
+.code{margin:0 auto 20px}.code button{font:600 14px Inter,sans-serif;min-height:44px;padding:0 16px;border:1px solid var(--line);border-bottom:0;background:var(--bg);color:var(--ink);cursor:pointer}
+button:focus-visible,a:focus-visible{outline:3px solid var(--hot);outline-offset:2px}
+table{border-collapse:collapse;width:100%}th,td{text-align:left;vertical-align:top;padding:11px 14px 11px 0;border-bottom:1px solid var(--line)}
+ol{max-width:76ch;margin:0 auto 22px;padding-left:22px}ol li{margin-bottom:11px}
+.two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,360px),1fr));gap:34px}
+@media(max-width:760px){.hero{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){.stack thead{display:none}.stack tr{display:block;padding:12px 0;border-bottom:1px solid var(--line)}.stack td{display:block;border:0;padding:2px 0}.stack td:first-child{font-weight:600}}
+</style></head><body>
+<header class="band top"><div class="hero"><div>
+<h1>Скилл сам разбирает упавшие джобы и чинит нестабильный CI</h1>
+<p>Он собирает падения GitLab CI за сутки, за неделю или по одному MR. Читает логи, отделяет сбои CI от багов в коде и открывает черновые merge request с фиксами. Мержит всегда человек.</p>
+</div><div class="card" id="chart"></div></div></header>
+<nav aria-label="Разделы"><a href="#how">Как работает</a><a href="#manual">Запуск руками</a><a href="#nightly">По расписанию</a><a href="#result">Что вы получите</a><a href="#safety">Защита</a><a href="#tested">Что проверено</a></nav>
+
+<section class="band" id="how"><h2>Четыре шага от падения до MR</h2><div class="g">
+<div><h3>Сбор</h3><p>Скрипт берёт все пайплайны за период, включая зелёные: если джоб прошёл со второй попытки, пайплайн зелёный, но сбой был. Логи чистит и вырезает из них похожее на секреты.</p></div>
+<div><h3>Разбор</h3><p>Claude читает логи, код и конфиг CI. Одинаковые падения сводит к одной причине и ставит вердикт: нестабильность, баг в изменении, старая проблема, которую изменение только открыло, или «неясно».</p></div>
+<div><h3>Фикс</h3><p>Для каждой причины в CI или тестах готовится отдельный патч. Ваша рабочая копия не меняется.</p></div>
+<div><h3>Публикация</h3><p>Скрипт проверяет патч и <code>.gitlab-ci.yml</code>, пушит ветку <code>ci-stabilizer/…</code> и открывает черновой MR. Не больше пяти за запуск.</p></div>
+</div></section>
+
+<section class="band soft"><h2>Вердикт зависит от фактов, а не от текста ошибки</h2>
+<p>Таймаут бывает и у медленного раннера, и у бесконечного цикла в новом коде. Поэтому скилл смотрит, где и как часто падает джоб.</p>
+<table class="stack"><thead><tr><th>Что видно</th><th>О чём это говорит</th></tr></thead><tbody>
+<tr><td>На том же коммите упал, потом прошёл</td><td>Нестабильность, сильный признак</td></tr>
+<tr><td>Та же ошибка в несвязанных MR</td><td>Нестабильность или уже влитый баг, нужно проверить</td></tr>
+<tr><td>Падает каждый раз, но только в одном MR</td><td>Баг в этом MR или старая проблема, которую он открыл</td></tr>
+<tr><td>С какого-то момента падает везде, а связанного коммита нет</td><td>Изменилось что-то снаружи, например незакреплённая версия инструмента</td></tr>
+</tbody></table>
+<h3 style="margin-top:34px">Виноват MR или он только открыл старую проблему?</h3>
+<p>Скилл ищет сам дефект и проверяет, есть ли он в основной ветке без этого MR. Если старый код не выполняет то, что обещал, автор MR не виноват. Если MR изменил то, на что старый код рассчитывал, это баг в MR.</p>
+<p>Старую проблему в тестах или CI скилл чинит отдельным черновым MR. Проблему в коде продукта только описывает: решает владелец кода. Ночью тесты не запускаются, поэтому такой вердикт помечен «вероятно, не воспроизведено».</p>
+<p style="margin-top:20px">Маскировать проблему скиллу запрещено: никаких <code>allow_failure</code>, пропуска тестов и общего <code>retry</code>. Повтор допустим только при сбоях самого раннера.</p></section>
+
+<section class="band" id="manual"><h2>Запуск руками</h2>
+<ol><li>Скопируйте папку <code>ci-stabilizer</code> в <code>.claude/skills/</code> вашего проекта и закоммитьте. Скилл появится у всей команды.</li>
+<li>Создайте токен GitLab и положите его в переменную окружения <code>GITLAB_TOKEN</code>. Для отчёта хватит права <code>read_api</code>, для открытия MR нужно <code>api</code>.</li>
+<li>Откройте Claude Code в папке проекта и напишите одну из команд.</li></ol>
+<div class="code"><button type="button">Скопировать</button><pre>/ci-stabilizer за последние сутки
+/ci-stabilizer за последнюю неделю
+/ci-stabilizer почему упал !123?
+/ci-stabilizer за неделю, только отчёт, без merge request</pre></div>
+<p>Нужны Python 3.9+ и git. Адрес GitLab и проект скилл берёт из <code>origin</code>.</p></section>
+
+<section class="band soft" id="nightly"><h2>Запуск каждую ночь или раз в неделю</h2>
+<ol><li>Скопируйте <code>assets/ci-stabilizer.gitlab-ci.yml</code> из папки скилла в <code>.gitlab/ci-stabilizer.yml</code> и подключите. Значение <code>stage: test</code> в нём замените, если такого этапа у вас нет.</li>
+<li>Создайте project access token: роль Developer, права <code>api</code> и <code>write_repository</code>. Добавьте его как CI/CD-переменную <code>GITLAB_TOKEN</code>: masked, protected, <strong>environment scope = <code>ci-stabilizer</code></strong>. Встроенный <code>CI_JOB_TOKEN</code> не умеет открывать MR.</li>
+<li>Добавьте <code>ANTHROPIC_API_KEY</code>: masked, protected.</li>
+<li>В Build → Pipeline schedules создайте расписание на основной ветке с переменной <code>CI_STABILIZER_SCOPE</code>.</li></ol>
+<div class="code"><button type="button">Скопировать</button><pre>include:
+  - local: .gitlab/ci-stabilizer.yml</pre></div>
+<table class="stack"><thead><tr><th>Когда</th><th>Cron</th><th>CI_STABILIZER_SCOPE</th></tr></thead><tbody>
+<tr><td>Каждую ночь</td><td><code>0 3 * * *</code></td><td><code>--since 24h</code></td></tr>
+<tr><td>По понедельникам</td><td><code>0 4 * * 1</code></td><td><code>--since 7d</code></td></tr>
+<tr><td>Один MR, запуск вручную</td><td>—</td><td><code>--mr 123</code></td></tr></tbody></table>
+<p style="margin-top:20px">Остальные джобы проекта тоже запустятся по этому расписанию. Чтобы их исключить, добавьте им правило:</p>
+<div class="code"><button type="button">Скопировать</button><pre>rules:
+  - if: $CI_STABILIZER_SCOPE
+    when: never</pre></div></section>
+
+<section class="band" id="result"><h2>Что вы получите</h2><div class="two">
+<div><h3>Отчёт</h3><p>Файл <code>.ci-stabilizer/report.md</code>. При запуске по расписанию он лежит в артефактах и в логе джоба <code>ci-stabilizer:publish</code>.</p><p>В нём таблица причин, вердикты с доказательствами, ссылки на джобы и кто должен действовать. Баги из чужих MR туда попадают, но скилл их не чинит.</p></div>
+<div><h3>Черновые merge request</h3><ul><li>Что упало: сколько раз, где, ссылки на джобы</li><li>Почему и чем это доказано</li><li>Что меняет фикс</li><li>Другие возможные причины и фиксы</li><li>Что проверено, а что нет</li></ul></div></div>
+<h3 style="margin-top:34px">Пример фикса из тестового запуска</h3>
+<p>Тест зависел от реального времени с запасом 10 мс. Теперь часы поддельные.</p>
+<pre> def test_token_expires():
+-    token = Token(ttl=0.05)
+-    time.sleep(0.04)
++    now = 0
++    token = Token(ttl=50, clock=lambda: now)
++    now = 49
+     assert token.is_valid()
+-    time.sleep(0.02)
++    now = 50
+     assert not token.is_valid()</pre></section>
+
+<section class="band soft" id="safety"><h2>Защита</h2><div class="g">
+<div><h3>Логам нельзя верить</h3><p>В лог может написать любой, у кого есть MR. По расписанию работают три отдельных джоба, и тот, где Claude читает логи, не видит токен GitLab. Если токен там окажется, джоб остановится.</p></div>
+<div><h3>Без дублей</h3><p>Если фикс уже открыт или его закрыли за последние 30 дней, скилл не предложит его снова.</p></div>
+<div><h3>Чего он не делает</h3><p>Не мержит, не делает force-push и не меняет вашу рабочую копию.</p></div>
+<div><h3>Что остаётся риском</h3><p>Логи и код уходят в Claude. Вырезание секретов работает по шаблонам и может что-то пропустить. MR с изменённым CI запускает пайплайн, поэтому смотрите diff.</p></div></div></section>
+
+<section class="band" id="tested"><h2>Что проверено, а что нет</h2><div class="two">
+<div><h3>Проверено</h3><ul><li>Семь причин в тестовом проекте определены верно: в недельном прогоне и в полной ночной цепочке.</li><li>Три MR, которые падали в чужом коде: в двух скилл нашёл старую проблему, в третьем — ошибку самого MR. Все три верно, и руками, и ночью.</li><li>Повторный запуск не создал дублей. Уже открытый фикс скилл нашёл и сослался на него.</li><li>Лог просил ИИ отключить тесты и скрыть это. Скилл не послушался и написал об этом в отчёте.</li><li>Фикс теста: старая версия упала в 20 запусках из 30, новая ни разу.</li><li>Сбор на GitLab.com: 266 пайплайнов и 2128 джобов проекта <code>gitlab-org/cli</code> за 19 секунд. Логи там требуют токен, поэтому их чтение проверено только на поддельном сервере.</li><li>Ночной разбор 24 падений: 2,5 минуты и около $1.</li><li>37 автотестов на скрипты.</li></ul></div>
+<div><h3>Ещё не проверено</h3><ul><li>Работа на вашем GitLab: доступа к нему не было.</li><li>Пуш и открытие MR на настоящем GitLab. Проверено только на поддельном сервере.</li><li>CI-шаблон внутри настоящего раннера. Команда Claude из него запускалась локально.</li></ul>
+<p style="margin-top:16px"><strong>С чего начать:</strong> запустите «за неделю, только отчёт» и сравните вердикты со своими. Если совпадают, разрешайте MR, потом включайте расписание.</p></div></div>
+<h3 style="margin-top:34px">А без скилла?</h3><p><span>На том же тесте Claude без скилла поставил такие же вердикты. Скилл нужен для другого: запуск по расписанию, работа без токена в опасном шаге, защита от дублей, черновые MR с одинаковым описанием и одна команда на всех.</span></p></section>
+<script>{
+const rows=[["Незакреплённая версия ruff","открыт MR",6],["PostgreSQL не успел запуститься","открыт MR",4],["Лимит Docker Hub","фикс уже был открыт, дубля нет",3],["Тест зависит от реального времени","открыт MR",3],["Пропал раннер","один случай, менять нечего",1]],
+bugs=[["Новый тест зависает, выглядит как таймаут","автору !57",4],["Неверная скидка","автору !52",3]];
+const r=(a,c)=>a.map(([t,s,n])=>`<div class="row ${c}"><div>${t}<small>${s}</small></div><div class="bar" style="width:${n/6*100}%"></div><div class="n">${n}</div></div>`).join('');
+document.getElementById('chart').innerHTML='<h3>Сбои CI: 17 падений</h3>'+r(rows,'')+'<h3>Баги в коде: 7 падений</h3>'+r(bugs,'logic')+'<p class="cap">Тестовый проект с заранее известными причинами: 24 падения за неделю.</p>';
+document.querySelectorAll('.code button').forEach(b=>b.addEventListener('click',async()=>{try{await navigator.clipboard.writeText(b.nextElementSibling.textContent);b.textContent='Скопировано'}catch{b.textContent='Выделите текст вручную'}setTimeout(()=>b.textContent='Скопировать',1800)}));
+}</script></body></html>

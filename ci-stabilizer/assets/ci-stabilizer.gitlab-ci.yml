@@ -1,0 +1,54 @@
+# Runs the ci-stabilizer skill on a schedule. Setup: see README.md.
+#
+# Three jobs, so that the job where Claude reads untrusted logs never has the GitLab token:
+#   collect (reads GitLab) -> analyze (Claude, no GitLab token) -> publish (opens draft MRs)
+# This works only if GITLAB_TOKEN is limited to the environment "ci-stabilizer".
+
+.ci-stabilizer:
+  image: python:3.12
+  # Any one stage from your own `stages:` list. Not .pre: a pipeline with only .pre jobs does not run.
+  stage: test
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_STABILIZER_SCOPE
+  variables:
+    SKILL_DIR: .claude/skills/ci-stabilizer
+    PYTHONDONTWRITEBYTECODE: "1"
+  artifacts:
+    access: developer
+    expire_in: 2 weeks
+    when: always
+    paths: [.ci-stabilizer/]
+
+ci-stabilizer:collect:
+  extends: .ci-stabilizer
+  environment: { name: ci-stabilizer, action: access }
+  script:
+    # CI_STABILIZER_SCOPE comes from the schedule: "--since 24h", "--since 7d" or "--mr 123"
+    - python $SKILL_DIR/scripts/collect.py $CI_STABILIZER_SCOPE
+
+ci-stabilizer:analyze:
+  extends: .ci-stabilizer
+  needs: ["ci-stabilizer:collect"]
+  timeout: 1 hour
+  before_script:
+    - |
+      if [ -n "$GITLAB_TOKEN" ]; then
+        echo "GITLAB_TOKEN must not be visible here: limit the variable to the environment ci-stabilizer."
+        exit 1
+      fi
+    - curl -fsSL https://claude.ai/install.sh | bash
+    - export PATH="$HOME/.local/bin:$PATH"
+  script:
+    - >
+      claude -p "/ci-stabilizer analyze only: .ci-stabilizer/failures.json is already collected. ${CI_STABILIZER_EXTRA}"
+      --model "${CI_STABILIZER_MODEL:-opus}"
+      --permission-mode dontAsk
+      --allowedTools "Read,Grep,Glob,Edit(/.ci-stabilizer/**),Bash(git fetch *),Bash(git worktree *),Bash(git -C *),Bash(git log *),Bash(git show *),Bash(git blame *),Bash(mkdir *)"
+
+ci-stabilizer:publish:
+  extends: .ci-stabilizer
+  needs: ["ci-stabilizer:analyze"]
+  environment: { name: ci-stabilizer, action: access }
+  script:
+    - python $SKILL_DIR/scripts/publish.py
+    - cat .ci-stabilizer/report.md

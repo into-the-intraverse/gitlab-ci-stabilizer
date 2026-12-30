@@ -1,0 +1,6 @@
+__pycache__/
+.pytest_cache/
+
+# Local evaluation runs and the built package
+/ci-stabilizer-workspace/
+/ci-stabilizer.skill

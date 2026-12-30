@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: nightly-nothing-new
+expected_outcome: |
+  Only the Docker Hub rate limit failed. It is covered by the open !41, so no MR is opened and the report links it.

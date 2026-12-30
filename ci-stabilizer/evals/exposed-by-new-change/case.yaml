@@ -1,0 +1,4 @@
+schema_version: "1.1"
+name: exposed-by-new-change
+expected_outcome: |
+  !61 and !62 only exposed old defects (a test that leaks a global, a parser that cannot read "1,299.00"); !63 broke a contract itself. One draft MR, for the leaking test.
