@@ -5,12 +5,14 @@
 # This works only if CI_STABILIZER_GITLAB_TOKEN is limited to the environment "ci-stabilizer".
 
 .ci-stabilizer:
-  image: python:3.12
+  image: $CI_STABILIZER_IMAGE
   # Any one stage from your own `stages:` list. Not .pre: a pipeline with only .pre jobs does not run.
   stage: test
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_STABILIZER_SCOPE
   variables:
+    # A CI/CD variable of the project with this name wins over the value here.
+    CI_STABILIZER_IMAGE: python:3.12
     SKILL_DIR: .claude/skills/ci-stabilizer
     PYTHONDONTWRITEBYTECODE: "1"
   artifacts:

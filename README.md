@@ -104,14 +104,30 @@ For a model that only your runners can reach. [Pi](https://pi.dev) does the anal
    | `CI_STABILIZER_MODEL_API` | default `openai-completions`; also `openai-responses`, `anthropic-messages` |
    | `CI_STABILIZER_MODEL_CONTEXT` | context size in tokens, default `128000`; set the real one |
 
-3. Check the model first: Build > Pipelines > New pipeline on the default branch, with `CI_STABILIZER_SCOPE` =
+3. If your runners have no internet access, [build an image](#runners-without-internet-access) first.
+4. Check the model: Build > Pipelines > New pipeline on the default branch, with `CI_STABILIZER_SCOPE` =
    `check-model`. The job `ci-stabilizer:check-model` tells whether the runner reaches the model and whether the model
    can use tools. It needs no GitLab token.
 
-The runner must start every job in a container (Docker or Kubernetes) and reach the model, `bun.sh`, GitHub and the npm
-registry. Pi has no permission prompts and no sandbox. `assets/pi-guard.ts` allows it only a few git commands, reading the
+The runner must start every job in a container (Docker or Kubernetes) and reach the model. Without your own image it must
+also reach Docker Hub, `bun.sh`, GitHub and the npm registry. Pi has no permission prompts and no sandbox. `assets/pi-guard.ts` allows it only a few git commands, reading the
 project and writing to `.ci-stabilizer/`. That lowers the risk of instructions hidden in a log, but only the runner's
 network rules can really stop a job from reaching other systems.
+
+### Runners without internet access
+
+Put everything the jobs need into one image. Build it once on a computer with internet access and Docker, and push it to
+the container registry of the project in which the pipeline runs:
+
+    docker login <registry>
+    docker build --platform linux/amd64 -t <registry>/<group>/<project>/ci-stabilizer:1 - < .claude/skills/ci-stabilizer/assets/pi.Dockerfile
+    docker push <registry>/<group>/<project>/ci-stabilizer:1
+
+Deploy > Container registry in the project shows the registry's address. For the login use an access token with the scopes
+`read_registry` and `write_registry`. A fine-grained token cannot push images. Use `linux/arm64` if your runners are ARM.
+
+Then add the CI/CD variable `CI_STABILIZER_IMAGE` with the full name of the image. All jobs use it and install nothing.
+They still need to reach GitLab and the model. For a newer Pi, build with `--build-arg PI_VERSION=<version>` and a new tag.
 
 ## What it never does
 

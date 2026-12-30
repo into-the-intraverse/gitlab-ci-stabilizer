@@ -4,8 +4,8 @@
 # The runner must reach the model. Pi has no sandbox, so use a runner that starts every job in a container.
 
 .ci-stabilizer:pi:
-  image: node:22
   variables:
+    CI_STABILIZER_IMAGE: node:22
     PI_VERSION: "1.12.0"
     PI_OFFLINE: "1"
   before_script:
@@ -17,9 +17,13 @@
     - ': "${CI_STABILIZER_MODEL_URL:?is not set}" "${CI_STABILIZER_MODEL:?is not set}"'
     # A model without a key still needs some value here.
     - export CI_STABILIZER_MODEL_KEY="${CI_STABILIZER_MODEL_KEY:-none}"
-    - curl -fsSL https://bun.sh/install | bash
-    - export PATH="$HOME/.bun/bin:$PATH"
-    - bun add --global --ignore-scripts "@earendil-works/pi-coding-agent@$PI_VERSION"
+    # An image built from pi.Dockerfile has Pi already.
+    - |
+      if ! command -v pi; then
+        curl -fsSL https://bun.sh/install | bash
+        export PATH="$HOME/.bun/bin:$PATH"
+        bun add --global --ignore-scripts "@earendil-works/pi-coding-agent@$PI_VERSION"
+      fi
     - mkdir -p "$HOME/.pi/agent"
     - |
       cat > "$HOME/.pi/agent/models.json" <<JSON
