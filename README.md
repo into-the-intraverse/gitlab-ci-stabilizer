@@ -59,6 +59,36 @@ The report is `.ci-stabilizer/report.md`. Git ignores that folder.
 Optional variables: `CI_STABILIZER_MODEL` (default `opus`) and `CI_STABILIZER_EXTRA`, text added to the prompt,
 such as `Write the report in Russian.`
 
+## Use your own model instead of Claude
+
+For a model that only your runners can reach. [Pi](https://pi.dev) does the analysis; collecting and publishing stay the same.
+
+1. Do the steps above, without `ANTHROPIC_API_KEY`. Also copy `assets/ci-stabilizer-pi.gitlab-ci.yml` to
+   `.gitlab/ci-stabilizer-pi.yml`, and include it after the first file:
+
+       include:
+         - local: .gitlab/ci-stabilizer.yml
+         - local: .gitlab/ci-stabilizer-pi.yml
+
+2. Add these CI/CD variables, protected:
+
+   | Variable | Value |
+   |---|---|
+   | `CI_STABILIZER_MODEL_URL` | base address of the API, usually ending in `/v1` |
+   | `CI_STABILIZER_MODEL` | the model's name in that API |
+   | `CI_STABILIZER_MODEL_KEY` | the key, masked; leave it out if the model needs none |
+   | `CI_STABILIZER_MODEL_API` | default `openai-completions`; also `openai-responses`, `anthropic-messages` |
+   | `CI_STABILIZER_MODEL_CONTEXT` | context size in tokens, default `128000`; set the real one |
+
+3. Check the model first: Build > Pipelines > New pipeline on the default branch, with `CI_STABILIZER_SCOPE` =
+   `check-model`. The job `ci-stabilizer:check-model` tells whether the runner reaches the model and whether the model
+   can use tools. It needs no GitLab token.
+
+The runner must start every job in a container (Docker or Kubernetes) and reach the model, `bun.sh`, GitHub and the npm
+registry. Pi has no permission prompts and no sandbox. `assets/pi-guard.ts` allows it only a few git commands, reading the
+project and writing to `.ci-stabilizer/`. That lowers the risk of instructions hidden in a log, but only the runner's
+network rules can really stop a job from reaching other systems.
+
 ## What it never does
 
 It never merges, never force-pushes, never touches your checkout, and opens at most 5 draft merge requests per run.
@@ -67,6 +97,7 @@ A fix that is already open, or was closed in the last 30 days, is not proposed a
 ## Develop
 
     uv run --no-project --with pytest pytest tests
+    bun test tests
 
 `tests/shop_scenario.py` starts a fake GitLab with a week of failures whose causes are known; the cases in
 `ci-stabilizer/evals/` were run against it:
