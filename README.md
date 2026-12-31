@@ -14,8 +14,14 @@ works in that repository then has the skill.
 
     cp -r ci-stabilizer <your project>/.claude/skills/
 
-You need Python 3.9+, git, and a [GitLab token](#gitlab-token) in the environment variable `CI_STABILIZER_GITLAB_TOKEN`. The GitLab
-address and the project come from the `origin` remote; `GITLAB_URL` and `GITLAB_PROJECT` override them.
+You need Python 3.9+, git, and two environment variables:
+
+| Variable | Value |
+|---|---|
+| `CI_STABILIZER_GITLAB_TOKEN` | a [GitLab token](#gitlab-token) |
+| `CI_STABILIZER_GITLAB_PROJECT_URL` | full link to the project, like `https://gitlab.com/group/project`; not needed in a pipeline |
+
+Without a valid link the scripts stop. Run them in a checkout of that project: by hand, fixes are pushed to its `origin`.
 
 ## GitLab token
 
@@ -39,6 +45,7 @@ Without fine-grained tokens, use a project access token with the role Developer 
 To run by hand, type the token into the terminal in which you then start Claude Code. This keeps it out of the shell history:
 
     read -rs CI_STABILIZER_GITLAB_TOKEN && export CI_STABILIZER_GITLAB_TOKEN
+    export CI_STABILIZER_GITLAB_PROJECT_URL=https://gitlab.com/group/project
 
 If GitLab answers 403, its message usually names the missing permission.
 

@@ -64,7 +64,9 @@ class FakeGitLab:
 
     def route(self, method, path, query, payload):
         if path == "":
-            return 200, {"id": 1, "default_branch": self.default_branch, "web_url": f"{self.url}/{self.project}"}
+            return 200, {"id": 1, "default_branch": self.default_branch, "web_url": f"{self.url}/{self.project}",
+                         "ssh_url_to_repo": f"git@gitlab.example.com:{self.project}.git",
+                         "http_url_to_repo": f"{self.url}/{self.project}.git"}
         if path == "/pipelines":
             wants_children = query.get("source") == "parent_pipeline"
             return 200, [p for p in self.pipelines

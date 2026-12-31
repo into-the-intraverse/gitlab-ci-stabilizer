@@ -98,7 +98,7 @@ def prepare(root, cases, skill):
     shop = create_repository(root)
     scenario = VerdictScenario(shop, SETS[cases])
     threading.Thread(target=scenario.gitlab.server.serve_forever, daemon=True).start()
-    environment = {**os.environ, "GITLAB_URL": scenario.gitlab.url, "GITLAB_PROJECT": "acme/shop",
+    environment = {**os.environ, "CI_STABILIZER_GITLAB_PROJECT_URL": f"{scenario.gitlab.url}/acme/shop",
                    "CI_STABILIZER_GITLAB_TOKEN": scenario.gitlab.token}
     subprocess.run([sys.executable, str(SKILL / "scripts" / "collect.py"), "--since", "7d"], cwd=shop, env=environment,
                    check=True, stdout=subprocess.DEVNULL)
