@@ -5,11 +5,11 @@ logs, separates CI instability from bugs in the code, and opens draft merge requ
 When a change is fine and only exposed an old defect, it says so: a defect in a test or the CI setup gets a draft merge
 request, a defect in product code is only reported.
 
-Page for the team: `docs/how-it-works.html`.
+Page for the team: [docs/how-it-works.html](docs/how-it-works.html).
 
 ## Install
 
-Copy the folder `ci-stabilizer/` into the project whose CI you want to stabilize, and commit it. Everyone who
+Copy the folder [ci-stabilizer](ci-stabilizer/) into the project whose CI you want to stabilize, and commit it. Everyone who
 works in that repository then has the skill.
 
     cp -r ci-stabilizer <your project>/.claude/skills/
@@ -55,7 +55,7 @@ The report is `.ci-stabilizer/report.md`. Git ignores that folder.
 
 ## Run every night or every week
 
-1. Copy `assets/ci-stabilizer.gitlab-ci.yml` to `.gitlab/ci-stabilizer.yml` and include it from `.gitlab-ci.yml`:
+1. Copy [assets/ci-stabilizer.gitlab-ci.yml](ci-stabilizer/assets/ci-stabilizer.gitlab-ci.yml) to `.gitlab/ci-stabilizer.yml` and include it from `.gitlab-ci.yml`:
 
        include:
          - local: .gitlab/ci-stabilizer.yml
@@ -87,8 +87,9 @@ such as `Write the report in Russian.`
 
 For a model that only your runners can reach. [Pi](https://pi.dev) does the analysis; collecting and publishing stay the same.
 
-1. Do the steps above, without `ANTHROPIC_API_KEY`. Also copy `assets/ci-stabilizer-pi.gitlab-ci.yml` to
-   `.gitlab/ci-stabilizer-pi.yml`, and include it after the first file:
+1. Do the steps above, without `ANTHROPIC_API_KEY`. Also copy
+   [assets/ci-stabilizer-pi.gitlab-ci.yml](ci-stabilizer/assets/ci-stabilizer-pi.gitlab-ci.yml)
+   to `.gitlab/ci-stabilizer-pi.yml`, and include it after the first file:
 
        include:
          - local: .gitlab/ci-stabilizer.yml
@@ -109,14 +110,15 @@ For a model that only your runners can reach. [Pi](https://pi.dev) does the anal
    `check-model`. The job `ci-stabilizer:check-model` tells whether the runner reaches the model and whether the model
    can use tools. It needs no GitLab token.
 
-The runner must start every job in a container (Docker or Kubernetes) and reach the model. Without your own image it must
-also reach Docker Hub, `bun.sh`, GitHub and the npm registry. Pi has no permission prompts and no sandbox. `assets/pi-guard.ts` allows it only a few git commands, reading the
-project and writing to `.ci-stabilizer/`. That lowers the risk of instructions hidden in a log, but only the runner's
-network rules can really stop a job from reaching other systems.
+The runner must start every job in a container (Docker or Kubernetes) and reach the model. Without your own image it
+must also reach Docker Hub, `bun.sh`, GitHub and the npm registry. Pi has no permission prompts and no sandbox.
+[assets/pi-guard.ts](ci-stabilizer/assets/pi-guard.ts) allows it only a few git commands, reading the project and
+writing to `.ci-stabilizer/`. That lowers the risk of instructions hidden in a log, but only the runner's network rules
+can really stop a job from reaching other systems.
 
 ### Runners without internet access
 
-Put everything the jobs need into one image. Build it once on a computer with internet access and Docker, and push it to
+Put everything the jobs need into one image, described in [assets/pi.Dockerfile](ci-stabilizer/assets/pi.Dockerfile). Build it once on a computer with internet access and Docker, and push it to
 the container registry of the project in which the pipeline runs:
 
     docker login <registry>
@@ -139,19 +141,19 @@ A fix that is already open, or was closed in the last 180 days, is not proposed 
     uv run --no-project --with pytest pytest tests
     bun test tests
 
-`tests/shop_scenario.py` starts a fake GitLab with a week of failures whose causes are known; the cases in
-`ci-stabilizer/evals/` were run against it:
+[tests/shop_scenario.py](tests/shop_scenario.py) starts a fake GitLab with a week of failures whose causes are known; the cases in
+[ci-stabilizer/evals](ci-stabilizer/evals/) were run against it:
 
     python tests/shop_scenario.py <empty dir>
 
-`tests/exposed_scenario.py` does the same for the case `exposed-by-new-change`: three merge requests that fail in code
+[tests/exposed_scenario.py](tests/exposed_scenario.py) does the same for the case `exposed-by-new-change`: three merge requests that fail in code
 they did not touch. It needs pytest:
 
     uv run --no-project --with pytest python tests/exposed_scenario.py <empty dir>
 
 ### Measure the verdicts of a model
 
-`tests/verdict_eval.py` has 24 failures with a known right verdict. It works with any agent, because the agent only has
+[tests/verdict_eval.py](tests/verdict_eval.py) has 24 failures with a known right verdict. It works with any agent, because the agent only has
 to write `verdicts.json`. With Pi and your own model (set up in `~/.pi/agent/models.json` as the provider `company`):
 
     python tests/verdict_eval.py prepare /tmp/run1
