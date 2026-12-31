@@ -26,6 +26,6 @@ def checkout(tmp_path, scenario, monkeypatch):
         monkeypatch.delenv(name, raising=False)
     monkeypatch.setenv("GITLAB_URL", scenario.gitlab.url)
     monkeypatch.setenv("GITLAB_PROJECT", "acme/shop")
-    monkeypatch.setenv("GITLAB_TOKEN", scenario.gitlab.token)
+    monkeypatch.setenv("CI_STABILIZER_GITLAB_TOKEN", scenario.gitlab.token)
     monkeypatch.chdir(path)
     return path

@@ -51,7 +51,7 @@ def main():
 
     client = GitLabClient.from_environment(args.project)
     if not client.token:
-        stop(args, "GITLAB_TOKEN is not set. Opening merge requests needs the api scope.")
+        stop(args, "CI_STABILIZER_GITLAB_TOKEN is not set. Without it no merge request can be opened.")
     try:
         target = client.get()["default_branch"]
     except GitLabError as error:

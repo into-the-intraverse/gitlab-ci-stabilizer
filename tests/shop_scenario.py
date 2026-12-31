@@ -332,7 +332,7 @@ def serve(build, default_port):
     args = parser.parse_args()
     scenario = build(args.root, args.port)
     threading.Thread(target=scenario.gitlab.server.serve_forever, daemon=True).start()
-    print(f"GITLAB_URL={scenario.gitlab.url} GITLAB_PROJECT=acme/shop GITLAB_TOKEN={scenario.gitlab.token}", flush=True)
+    print(f"GITLAB_URL={scenario.gitlab.url} GITLAB_PROJECT=acme/shop CI_STABILIZER_GITLAB_TOKEN={scenario.gitlab.token}", flush=True)
     while True:
         time.sleep(0.5)
         (args.root / "created_mrs.json").write_text(json.dumps(scenario.gitlab.created, indent=2), encoding="utf-8")

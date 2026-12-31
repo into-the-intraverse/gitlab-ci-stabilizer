@@ -24,7 +24,8 @@ from gitlab_client import GitLabClient, GitLabError
 LABEL = "ci-stabilizer"
 KNOWN_FIX_DAYS = 180
 WORKERS = 8
-NO_TOKEN = "GITLAB_TOKEN is not set. Reading needs the read_api scope; opening merge requests needs api."
+READ_PERMISSIONS = "Read for Project, Pipeline, Job and Merge Request (or the scope read_api)"
+NO_TOKEN = f"CI_STABILIZER_GITLAB_TOKEN is not set. To collect failures it needs {READ_PERMISSIONS}."
 
 
 def main():
@@ -50,7 +51,7 @@ def main():
     with ThreadPoolExecutor(WORKERS) as pool:
         logs = list(pool.map(lambda j: save_log(client, j, out), analysed))
     if analysed and all(log["error"] for log in logs):
-        hint = "The token may lack the read_api scope or the Developer role." if client.token else NO_TOKEN
+        hint = f"The token needs {READ_PERMISSIONS}, and its owner the Developer role." if client.token else NO_TOKEN
         sys.exit(f"Could not read any job log. First error: {logs[0]['error']}\n{hint}")
 
     groups = group_failures(analysed, logs, jobs, default_branch)
@@ -239,7 +240,7 @@ def access_hint(client, error):
     if not client.token:
         return NO_TOKEN
     if error.status in (401, 403):
-        return "GITLAB_TOKEN was rejected: expired, or missing the read_api scope or access to this project."
+        return f"CI_STABILIZER_GITLAB_TOKEN was rejected: expired, or it lacks access to this project or {READ_PERMISSIONS}."
     if error.status == 404:
         return f"No such project or merge request, or the token cannot see it: {client.project}"
     return ""

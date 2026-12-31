@@ -37,7 +37,7 @@ class GitLabClient:
                 "Cannot tell which GitLab project to use. Run inside its git checkout, "
                 "or set GITLAB_URL and pass --project group/name."
             )
-        return cls(base_url, project, os.environ.get("GITLAB_TOKEN"))
+        return cls(base_url, project, os.environ.get("CI_STABILIZER_GITLAB_TOKEN"))
 
     def get(self, path="", **params):
         return json.loads(self._request("GET", path, params)[0])

@@ -10,8 +10,8 @@
     PI_OFFLINE: "1"
   before_script:
     - |
-      if [ -n "$GITLAB_TOKEN" ]; then
-        echo "GITLAB_TOKEN must not be visible here: limit the variable to the environment ci-stabilizer."
+      if [ -n "$CI_STABILIZER_GITLAB_TOKEN" ]; then
+        echo "CI_STABILIZER_GITLAB_TOKEN must not be visible here: limit the variable to the environment ci-stabilizer."
         exit 1
       fi
     - ': "${CI_STABILIZER_MODEL_URL:?is not set}" "${CI_STABILIZER_MODEL:?is not set}"'

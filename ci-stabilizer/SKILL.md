@@ -1,7 +1,7 @@
 ---
 name: ci-stabilizer
 description: Finds out why GitLab CI jobs fail, separates CI instability (flaky tests, races with services, registry or network errors, unpinned tools, lost runners) from real bugs in the code, and opens draft merge requests that fix the instability. Works on a period (last night, last week) or on one merge request. Use it whenever the user wants to stabilize GitLab CI, asks why pipelines or jobs keep failing, mentions flaky jobs or tests, says "it passes on retry", asks for a nightly or weekly CI failure report, or asks why the pipeline of a certain MR is red, even if they do not name this skill. Not for GitHub Actions, and not for writing a new pipeline from scratch.
-compatibility: Python 3.9+ and git; a GitLab token in GITLAB_TOKEN
+compatibility: Python 3.9+ and git; a GitLab token in CI_STABILIZER_GITLAB_TOKEN
 ---
 
 # CI stabilizer
