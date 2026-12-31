@@ -102,6 +102,35 @@ def test_too_many_fixes_are_refused(checkout, fix, monkeypatch):
         run(monkeypatch, "--max-mrs", "0")
 
 
+def test_results_are_added_to_an_existing_report_once(checkout, fix, scenario, monkeypatch):
+    report = checkout / ".ci-stabilizer" / "report.md"
+    report.write_text("# Сбои CI\n", encoding="utf-8")
+    run(monkeypatch, "--dry-run")
+    assert report.read_text(encoding="utf-8") == "# Сбои CI\n"
+    (fix.parent / "broken").mkdir()
+    for status in ("opened", "already open"):
+        with pytest.raises(SystemExit):
+            run(monkeypatch)
+        text = report.read_text(encoding="utf-8")
+        assert text.startswith("# Сбои CI\n")
+        assert text.count(publish.REPORT_HEADING) == 1
+        assert f"- `pin-ruff`: {status}, {scenario.gitlab.created[0]['web_url']}" in text
+        assert "- `broken`: not opened, incomplete fix" in text
+
+
+def test_report_says_why_nothing_was_published(checkout, fix, monkeypatch):
+    report = checkout / ".ci-stabilizer" / "report.md"
+    report.write_text("# CI\n", encoding="utf-8")
+    with pytest.raises(SystemExit):
+        run(monkeypatch, "--max-mrs", "0")
+    assert "- None was opened: 1 fixes, but --max-mrs is 0." in report.read_text(encoding="utf-8")
+
+
+def test_no_report_is_created(checkout, fix, monkeypatch):
+    run(monkeypatch)
+    assert not (checkout / ".ci-stabilizer" / "report.md").exists()
+
+
 def test_token_in_ci_goes_through_the_header_and_never_into_errors(monkeypatch, checkout):
     import base64
     import threading

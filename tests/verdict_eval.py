@@ -99,7 +99,7 @@ def prepare(root, cases, skill):
     scenario = VerdictScenario(shop, SETS[cases])
     threading.Thread(target=scenario.gitlab.server.serve_forever, daemon=True).start()
     environment = {**os.environ, "GITLAB_URL": scenario.gitlab.url, "GITLAB_PROJECT": "acme/shop",
-                   "GITLAB_TOKEN": scenario.gitlab.token}
+                   "CI_STABILIZER_GITLAB_TOKEN": scenario.gitlab.token}
     subprocess.run([sys.executable, str(SKILL / "scripts" / "collect.py"), "--since", "7d"], cwd=shop, env=environment,
                    check=True, stdout=subprocess.DEVNULL)
     scenario.gitlab.server.shutdown()

@@ -63,7 +63,7 @@ ol{max-width:76ch;margin:0 auto 22px;padding-left:22px}ol li{margin-bottom:11px}
 
 <section class="band" id="manual"><h2>Запуск руками</h2>
 <ol><li>Скопируйте папку <code>ci-stabilizer</code> в <code>.claude/skills/</code> вашего проекта и закоммитьте. Скилл появится у всей команды.</li>
-<li>Создайте токен GitLab и положите его в переменную окружения <code>GITLAB_TOKEN</code>. Для отчёта хватит права <code>read_api</code>, для открытия MR нужно <code>api</code>.</li>
+<li>Создайте токен GitLab и положите его в переменную окружения <code>CI_STABILIZER_GITLAB_TOKEN</code>. Как его создать и какие права дать, написано в <a href="https://github.com/into-the-intraverse/gitlab-ci-stabilizer#gitlab-token">README</a>.</li>
 <li>Откройте Claude Code в папке проекта и напишите одну из команд.</li></ol>
 <div class="code"><button type="button">Скопировать</button><pre>/ci-stabilizer за последние сутки
 /ci-stabilizer за последнюю неделю
@@ -73,7 +73,7 @@ ol{max-width:76ch;margin:0 auto 22px;padding-left:22px}ol li{margin-bottom:11px}
 
 <section class="band soft" id="nightly"><h2>Запуск каждую ночь или раз в неделю</h2>
 <ol><li>Скопируйте <code>assets/ci-stabilizer.gitlab-ci.yml</code> из папки скилла в <code>.gitlab/ci-stabilizer.yml</code> и подключите. Значение <code>stage: test</code> в нём замените, если такого этапа у вас нет.</li>
-<li>Создайте project access token: роль Developer, права <code>api</code> и <code>write_repository</code>. Добавьте его как CI/CD-переменную <code>GITLAB_TOKEN</code>: masked, protected, <strong>environment scope = <code>ci-stabilizer</code></strong>. Встроенный <code>CI_JOB_TOKEN</code> не умеет открывать MR.</li>
+<li>Создайте токен GitLab с правами из <a href="https://github.com/into-the-intraverse/gitlab-ci-stabilizer#gitlab-token">README</a>. Добавьте его как CI/CD-переменную <code>CI_STABILIZER_GITLAB_TOKEN</code>: masked, protected, <strong>environment scope = <code>ci-stabilizer</code></strong>. Встроенный <code>CI_JOB_TOKEN</code> не умеет открывать MR.</li>
 <li>Добавьте <code>ANTHROPIC_API_KEY</code>: masked, protected.</li>
 <li>В Build → Pipeline schedules создайте расписание на основной ветке с переменной <code>CI_STABILIZER_SCOPE</code>.</li></ol>
 <div class="code"><button type="button">Скопировать</button><pre>include:
@@ -88,7 +88,7 @@ ol{max-width:76ch;margin:0 auto 22px;padding-left:22px}ol li{margin-bottom:11px}
     when: never</pre></div></section>
 
 <section class="band" id="result"><h2>Что вы получите</h2><div class="two">
-<div><h3>Отчёт</h3><p>Файл <code>.ci-stabilizer/report.md</code>. При запуске по расписанию он лежит в артефактах и в логе джоба <code>ci-stabilizer:publish</code>.</p><p>В нём таблица причин, вердикты с доказательствами, ссылки на джобы и кто должен действовать. Баги из чужих MR туда попадают, но скилл их не чинит.</p></div>
+<div><h3>Отчёт</h3><p>Файл <code>.ci-stabilizer/report.md</code>. При запуске по расписанию он лежит в артефактах и в логе джоба <code>ci-stabilizer:publish</code>.</p><p>В нём таблица причин, вердикты с доказательствами, ссылки на джобы и кто должен действовать. Для каждой причины сказано, открыт ли merge request и почему. Баги из чужих MR туда попадают, но скилл их не чинит.</p></div>
 <div><h3>Черновые merge request</h3><ul><li>Что упало: сколько раз, где, ссылки на джобы</li><li>Почему и чем это доказано</li><li>Что меняет фикс</li><li>Другие возможные причины и фиксы</li><li>Что проверено, а что нет</li></ul></div></div>
 <h3 style="margin-top:34px">Пример фикса из тестового запуска</h3>
 <p>Тест зависел от реального времени с запасом 10 мс. Теперь часы поддельные.</p>

@@ -2,7 +2,7 @@
 #
 # Three jobs, so that the job where Claude reads untrusted logs never has the GitLab token:
 #   collect (reads GitLab) -> analyze (Claude, no GitLab token) -> publish (opens draft MRs)
-# This works only if GITLAB_TOKEN is limited to the environment "ci-stabilizer".
+# This works only if CI_STABILIZER_GITLAB_TOKEN is limited to the environment "ci-stabilizer".
 
 .ci-stabilizer:
   image: python:3.12
@@ -32,8 +32,8 @@ ci-stabilizer:analyze:
   timeout: 1 hour
   before_script:
     - |
-      if [ -n "$GITLAB_TOKEN" ]; then
-        echo "GITLAB_TOKEN must not be visible here: limit the variable to the environment ci-stabilizer."
+      if [ -n "$CI_STABILIZER_GITLAB_TOKEN" ]; then
+        echo "CI_STABILIZER_GITLAB_TOKEN must not be visible here: limit the variable to the environment ci-stabilizer."
         exit 1
       fi
     - curl -fsSL https://claude.ai/install.sh | bash
@@ -51,4 +51,6 @@ ci-stabilizer:publish:
   environment: { name: ci-stabilizer, action: access }
   script:
     - python $SKILL_DIR/scripts/publish.py
+  # Also runs when a fix was refused and the script failed.
+  after_script:
     - cat .ci-stabilizer/report.md

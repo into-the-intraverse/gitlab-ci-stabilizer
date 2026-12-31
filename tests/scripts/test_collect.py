@@ -93,8 +93,8 @@ def test_no_readable_log_at_all_is_an_error(checkout, scenario, monkeypatch):
 
 
 def test_missing_token_says_what_is_needed(checkout, monkeypatch):
-    monkeypatch.delenv("GITLAB_TOKEN")
-    with pytest.raises(SystemExit, match="read_api"):
+    monkeypatch.delenv("CI_STABILIZER_GITLAB_TOKEN")
+    with pytest.raises(SystemExit, match="CI_STABILIZER_GITLAB_TOKEN is not set.*Merge Request"):
         run(monkeypatch, "--since", "7d")
 
 

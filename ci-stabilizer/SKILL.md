@@ -1,7 +1,7 @@
 ---
 name: ci-stabilizer
 description: Finds out why GitLab CI jobs fail, separates CI instability (flaky tests, races with services, registry or network errors, unpinned tools, lost runners) from real bugs in the code, and opens draft merge requests that fix the instability. Works on a period (last night, last week) or on one merge request. Use it whenever the user wants to stabilize GitLab CI, asks why pipelines or jobs keep failing, mentions flaky jobs or tests, says "it passes on retry", asks for a nightly or weekly CI failure report, or asks why the pipeline of a certain MR is red, even if they do not name this skill. Not for GitHub Actions, and not for writing a new pipeline from scratch.
-compatibility: Python 3.9+ and git; a GitLab token in GITLAB_TOKEN
+compatibility: Python 3.9+ and git; a GitLab token in CI_STABILIZER_GITLAB_TOKEN
 ---
 
 # CI stabilizer
@@ -101,7 +101,8 @@ Prepare a fix for a cause that is instability, or exposed in a test or the CI se
 
 - causes covered by an **open** MR in `known_fix_mrs`; link it in the report instead.
 - causes whose MR was **closed** without merging: the team said no. Mention it, do not propose it again.
-- a **merged** fix, unless failures happened after `merged_at` on commits that contain it.
+- a **merged** fix, unless failures happened after `merged_at` on commits that contain it. Then it did not help: find out
+  why before you prepare another one, and do not propose the same change again.
 - logic errors. Report them to the author; do not fix someone's feature in a stability MR.
 - **unclear** failures.
 - **exposed** or flaky defects in product code: a fix changes how the product behaves, so its owner decides. Report the place, the
@@ -146,6 +147,7 @@ Next to the patch write `fix.json`, `{"title": "Wait for PostgreSQL before runni
 
 ## Why
 <the cause, and the evidence that it is not a bug in someone's change>
+<only if a fix for it was merged before: the link, and why it was not enough>
 
 ## Fix
 <what this changes and why it removes the cause>
@@ -183,15 +185,36 @@ that it explains itself: an old defect that this change exposed.
 # CI failures: <project>, <scope>
 <one or two sentences: how many failures, how many causes, what needs a human>
 
-| Cause | Verdict and rule | Failures | Branches | Action |
+| Cause | Verdict and rule | Failures | Branches | Merge request, and why or why not |
 |---|---|---|---|---|
 
 ## <Cause>
-<verdict and confidence; evidence; key log line; links to jobs; the fix, its MR, or who has to act>
+<verdict and confidence; evidence; key log line; links to jobs; the fix or who has to act>
+
+Merge request: <opened or not, and why>
 
 ## Suggested additions to fixes.md
 <only for a cause of instability that has no entry there: how it looks, what fixes it, what only hides it>
 ```
+
+Every cause says whether this run opened a merge request for it, and why. Give the reason that fits:
+
+- opened: the link from `published.json`.
+- fix prepared, `<slug>`: only for "analyze only", where the fix is published after you. Never write that it was opened;
+  `publish.py` adds the result to the end of the report.
+- not opened, `publish.py` refused it: its error from `published.json`.
+- not opened, there is one already: the link and whether it is open, or merged after these failures.
+- not opened, the team closed it without merging: the link.
+- not opened, over the limit of 5 per run: it is next once the others are done.
+- not opened, an error in the code: for the author of the change.
+- not opened, unclear: which job to run again.
+- not opened, a defect in product code: for its owner.
+- not opened, the cause is outside the repository, or happened only once: who has to act, if anyone.
+- not opened, the cause was not found: what is missing.
+- not opened, the user asked for a report only: say what the fix would be.
+
+If a fix for this cause was merged before and the failure came back, add this to the reason, whatever it is: "fixed before in
+<link>, apparently it did not help", and why it was not enough. Write every merge request as a full link, not only as its number.
 
 Leave the last section out when there is nothing to add. It must hold for other failures too, not only for this one.
 Never change `references/fixes.md` yourself: a person decides what goes in.

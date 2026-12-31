@@ -14,9 +14,33 @@ works in that repository then has the skill.
 
     cp -r ci-stabilizer <your project>/.claude/skills/
 
-You need Python 3.9+, git, and a GitLab token in the environment variable `GITLAB_TOKEN`: scope `read_api` for a
-report only, scope `api` to open merge requests. The GitLab address and the project come from the `origin` remote;
-`GITLAB_URL` and `GITLAB_PROJECT` override them.
+You need Python 3.9+, git, and a [GitLab token](#gitlab-token) in the environment variable `CI_STABILIZER_GITLAB_TOKEN`. The GitLab
+address and the project come from the `origin` remote; `GITLAB_URL` and `GITLAB_PROJECT` override them.
+
+## GitLab token
+
+Create one token per project. In GitLab open your avatar > Edit profile > Access > Personal access tokens, and choose
+Generate token > Fine-grained token. Set an expiration date. Under Group and project access select only the project you want
+to stabilize. Then add these permissions on the tab Group and project:
+
+| Resource | Permission | Needed for |
+|---|---|---|
+| Project, Pipeline, Job, Merge Request | Read | collecting failures and the report |
+| Merge Request | Create | opening draft merge requests |
+| CI Config | Validate | checking a fix that changes `.gitlab-ci.yml` |
+| Code | Download, Push | pushing the fix from a pipeline; by hand git uses your own access to `origin` |
+
+For a report only, the first row is enough. Leave out everything else, above all Merge Request: Merge. The token can never do
+more than you can: you need the role Developer or higher. Merge requests opened with it are yours.
+
+Without fine-grained tokens, use a project access token with the role Developer and the scope `read_api` for a report only, or
+`api` and `write_repository` to open merge requests. It has its own bot user, but far wider rights.
+
+To run by hand, type the token into the terminal in which you then start Claude Code. This keeps it out of the shell history:
+
+    read -rs CI_STABILIZER_GITLAB_TOKEN && export CI_STABILIZER_GITLAB_TOKEN
+
+If GitLab answers 403, its message usually names the missing permission.
 
 ## Run by hand
 
@@ -37,10 +61,10 @@ The report is `.ci-stabilizer/report.md`. Git ignores that folder.
          - local: .gitlab/ci-stabilizer.yml
 
    Its `stage: test` must be one of your stages.
-2. Create a project access token: role Developer, scopes `api` and `write_repository`. Add it as the CI/CD
-   variable `GITLAB_TOKEN`: masked, protected, **environment scope `ci-stabilizer`**. The job token cannot open
+2. Create a [GitLab token](#gitlab-token) with all permissions of the table. Add it as the CI/CD variable
+   `CI_STABILIZER_GITLAB_TOKEN`: masked, protected, **environment scope `ci-stabilizer`**. The job token cannot open
    merge requests. The environment scope keeps the token away from the job in which Claude reads the logs; that
-   job stops if it sees the token.
+   job stops if it sees the token. It does not look for your other tokens: limit those to an environment too.
 3. Add `ANTHROPIC_API_KEY`: masked, protected.
 4. In Build > Pipeline schedules create a schedule on the default branch with the variable `CI_STABILIZER_SCOPE`:
 
