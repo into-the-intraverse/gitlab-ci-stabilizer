@@ -1,7 +1,8 @@
 # ci-stabilizer
 
-A Claude Code skill for GitLab. It collects the failed CI jobs of a period or of one merge request, reads their
-logs, separates CI instability from bugs in the code, and opens draft merge requests that fix the instability.
+A skill for GitLab, run by [Pi](https://pi.dev) with your own model, or by Claude Code. It collects the failed CI jobs
+of a period or of one merge request, reads their logs, separates CI instability from bugs in the code, and opens draft
+merge requests that fix the instability.
 When a change is fine and only exposed an old defect, it says so: a defect in a test or the CI setup gets a draft merge
 request, a defect in product code is only reported.
 
@@ -42,7 +43,7 @@ more than you can: you need the role Developer or higher. Merge requests opened 
 Without fine-grained tokens, use a project access token with the role Developer and the scope `read_api` for a report only, or
 `api` and `write_repository` to open merge requests. It has its own bot user, but far wider rights.
 
-To run by hand, type the token into the terminal in which you then start Claude Code. This keeps it out of the shell history:
+To run by hand, type the token into the terminal in which you then run the commands below. This keeps it out of the shell history:
 
     read -rs CI_STABILIZER_GITLAB_TOKEN && export CI_STABILIZER_GITLAB_TOKEN
     export CI_STABILIZER_GITLAB_PROJECT_URL=https://gitlab.com/group/project
@@ -51,14 +52,26 @@ If GitLab answers 403, its message usually names the missing permission.
 
 ## Run by hand
 
-In Claude Code, in the project folder:
+With Pi, add your model once to `~/.pi/agent/models.json`:
 
-    /ci-stabilizer last 24 hours
-    /ci-stabilizer last week
-    /ci-stabilizer why is !123 red?
-    /ci-stabilizer last week, report only, no merge requests
+    {"providers": {"company": {
+      "baseUrl": "<address, usually ending in /v1>", "api": "openai-completions", "apiKey": "<key, or none>",
+      "models": [{"id": "<model>", "contextWindow": 128000}]
+    }}}
 
-The report is `.ci-stabilizer/report.md`. Git ignores that folder.
+Then, in the project folder:
+
+    S=.claude/skills/ci-stabilizer
+    python3 $S/scripts/collect.py --since 7d        # or --since 24h, or --mr 123
+    env -u CI_STABILIZER_GITLAB_TOKEN pi --print --no-session --no-approve --provider company --model <model> \
+      --no-extensions --extension $S/assets/pi-guard.ts --no-skills --skill $S --tools read,bash,edit,write \
+      "/skill:ci-stabilizer analyze only: .ci-stabilizer/failures.json is already collected." < /dev/null
+
+The report is `.ci-stabilizer/report.md`, the fixes are in `.ci-stabilizer/fixes/`. Git ignores that folder. To open the draft
+merge requests, check them first:
+
+    python3 $S/scripts/publish.py --dry-run
+    python3 $S/scripts/publish.py
 
 ## Run every night or every week
 
@@ -70,39 +83,9 @@ The report is `.ci-stabilizer/report.md`. Git ignores that folder.
    Its `stage: test` must be one of your stages.
 2. Create a [GitLab token](#gitlab-token) with all permissions of the table. Add it as the CI/CD variable
    `CI_STABILIZER_GITLAB_TOKEN`: masked, protected, **environment scope `ci-stabilizer`**. The job token cannot open
-   merge requests. The environment scope keeps the token away from the job in which Claude reads the logs; that
+   merge requests. The environment scope keeps the token away from the job in which the model reads the logs; that
    job stops if it sees the token. It does not look for your other tokens: limit those to an environment too.
-3. Add `ANTHROPIC_API_KEY`: masked, protected.
-4. In Build > Pipeline schedules create a schedule on the default branch with the variable `CI_STABILIZER_SCOPE`:
-
-   | Schedule | Cron | `CI_STABILIZER_SCOPE` |
-   |---|---|---|
-   | every night | `0 3 * * *` | `--since 24h` |
-   | every week | `0 4 * * 1` | `--since 7d` |
-
-   For one merge request, run a schedule by hand with `--mr 123`.
-5. Your other jobs also run in a scheduled pipeline unless their `rules` say otherwise. To leave them out:
-
-       rules:
-         - if: $CI_STABILIZER_SCOPE
-           when: never
-
-Optional variables: `CI_STABILIZER_MODEL` (default `opus`) and `CI_STABILIZER_EXTRA`, text added to the prompt,
-such as `Write the report in Russian.`
-
-## Use your own model instead of Claude
-
-For a model that only your runners can reach. [Pi](https://pi.dev) does the analysis; collecting and publishing stay the same.
-
-1. Do the steps above, without `ANTHROPIC_API_KEY`. Also copy
-   [assets/ci-stabilizer-pi.gitlab-ci.yml](ci-stabilizer/assets/ci-stabilizer-pi.gitlab-ci.yml)
-   to `.gitlab/ci-stabilizer-pi.yml`, and include it after the first file:
-
-       include:
-         - local: .gitlab/ci-stabilizer.yml
-         - local: .gitlab/ci-stabilizer-pi.yml
-
-2. Add these CI/CD variables, protected:
+3. Add these CI/CD variables, protected:
 
    | Variable | Value |
    |---|---|
@@ -112,10 +95,25 @@ For a model that only your runners can reach. [Pi](https://pi.dev) does the anal
    | `CI_STABILIZER_MODEL_API` | default `openai-completions`; also `openai-responses`, `anthropic-messages` |
    | `CI_STABILIZER_MODEL_CONTEXT` | context size in tokens, default `128000`; set the real one |
 
-3. If your runners have no internet access, [build an image](#runners-without-internet-access) first.
-4. Check the model: Build > Pipelines > New pipeline on the default branch, with `CI_STABILIZER_SCOPE` =
+4. If your runners have no internet access, [build an image](#runners-without-internet-access) first.
+5. Check the model: Build > Pipelines > New pipeline on the default branch, with `CI_STABILIZER_SCOPE` =
    `check-model`. The job `ci-stabilizer:check-model` tells whether the runner reaches the model and whether the model
    can use tools. It needs no GitLab token.
+6. In Build > Pipeline schedules create a schedule on the default branch with the variable `CI_STABILIZER_SCOPE`:
+
+   | Schedule | Cron | `CI_STABILIZER_SCOPE` |
+   |---|---|---|
+   | every night | `0 3 * * *` | `--since 24h` |
+   | every week | `0 4 * * 1` | `--since 7d` |
+
+   For one merge request, run a schedule by hand with `--mr 123`.
+7. Your other jobs also run in a scheduled pipeline unless their `rules` say otherwise. To leave them out:
+
+       rules:
+         - if: $CI_STABILIZER_SCOPE
+           when: never
+
+Optional: `CI_STABILIZER_EXTRA`, text added to the prompt, such as `Write the report in Russian.`
 
 The runner must start every job in a container (Docker or Kubernetes) and reach the model. Without your own image it
 must also reach Docker Hub, `bun.sh`, GitHub and the npm registry. Pi has no permission prompts and no sandbox.
@@ -137,6 +135,29 @@ Deploy > Container registry in the project shows the registry's address. For the
 
 Then add the CI/CD variable `CI_STABILIZER_IMAGE` with the full name of the image. All jobs use it and install nothing.
 They still need to reach GitLab and the model. For a newer Pi, build with `--build-arg PI_VERSION=<version>` and a new tag.
+
+## Use Claude instead of Pi
+
+A backup for when your own model is not available. The logs and the code then go to Anthropic, and the runner needs internet
+access. It never switches by itself.
+
+1. Copy [assets/ci-stabilizer-claude.gitlab-ci.yml](ci-stabilizer/assets/ci-stabilizer-claude.gitlab-ci.yml) to
+   `.gitlab/ci-stabilizer-claude.yml`, and include it after the first file:
+
+       include:
+         - local: .gitlab/ci-stabilizer.yml
+         - local: .gitlab/ci-stabilizer-claude.yml
+
+2. Add the CI/CD variable `ANTHROPIC_API_KEY`: masked, protected. `CI_STABILIZER_CLAUDE_MODEL` is optional, default `opus`.
+
+To go back to Pi, remove the second line of the include.
+
+By hand, start Claude Code in the project folder:
+
+    /ci-stabilizer last 24 hours
+    /ci-stabilizer last week
+    /ci-stabilizer why is !123 red?
+    /ci-stabilizer last week, report only, no merge requests
 
 ## What it never does
 
