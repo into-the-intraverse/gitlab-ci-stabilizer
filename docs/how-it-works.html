@@ -43,7 +43,7 @@ ol{max-width:76ch;margin:0 auto 22px;padding-left:22px}ol li{margin-bottom:11px}
 
 <section class="band" id="how"><h2>Четыре шага от падения до MR</h2><div class="g">
 <div><h3>Сбор</h3><p>Скрипт берёт все пайплайны за период, включая зелёные: если джоб прошёл со второй попытки, пайплайн зелёный, но сбой был. Логи чистит и вырезает из них похожее на секреты.</p></div>
-<div><h3>Разбор</h3><p>Claude читает логи, код и конфиг CI. Одинаковые падения сводит к одной причине и ставит вердикт: нестабильность, баг в изменении, старая проблема, которую изменение только открыло, или «неясно».</p></div>
+<div><h3>Разбор</h3><p>Модель читает логи, код и конфиг CI. Основной вариант: Pi с вашей моделью, запасной: Claude. Одинаковые падения сводит к одной причине и ставит вердикт: нестабильность, баг в изменении, старая проблема, которую изменение только открыло, или «неясно».</p></div>
 <div><h3>Фикс</h3><p>Для каждой причины в CI или тестах готовится отдельный патч. Ваша рабочая копия не меняется.</p></div>
 <div><h3>Публикация</h3><p>Скрипт проверяет патч и <code>.gitlab-ci.yml</code>, пушит ветку <code>ci-stabilizer/…</code> и открывает черновой MR. Не больше пяти за запуск.</p></div>
 </div></section>
@@ -64,17 +64,18 @@ ol{max-width:76ch;margin:0 auto 22px;padding-left:22px}ol li{margin-bottom:11px}
 <section class="band" id="manual"><h2>Запуск руками</h2>
 <ol><li>Скопируйте папку <code>ci-stabilizer</code> в <code>.claude/skills/</code> вашего проекта и закоммитьте. Скилл появится у всей команды.</li>
 <li>Создайте токен GitLab и положите его в переменную окружения <code>CI_STABILIZER_GITLAB_TOKEN</code>. Как его создать и какие права дать, написано в <a href="https://github.com/into-the-intraverse/gitlab-ci-stabilizer#gitlab-token">README</a>.</li>
-<li>Откройте Claude Code в папке проекта и напишите одну из команд.</li></ol>
+<li>Запустите сбор, Pi с вашей моделью и публикацию. Команды есть в <a href="https://github.com/into-the-intraverse/gitlab-ci-stabilizer#run-by-hand">README</a>.</li>
+<li>Запасной вариант: откройте Claude Code в папке проекта и напишите одну из команд ниже.</li></ol>
 <div class="code"><button type="button">Скопировать</button><pre>/ci-stabilizer за последние сутки
 /ci-stabilizer за последнюю неделю
 /ci-stabilizer почему упал !123?
 /ci-stabilizer за неделю, только отчёт, без merge request</pre></div>
-<p>Нужны Python 3.9+ и git. Адрес GitLab и проект скилл берёт из <code>origin</code>.</p></section>
+<p>Нужны Python 3.9+ и git. Полную ссылку на проект положите в <code>CI_STABILIZER_GITLAB_PROJECT_URL</code>. В пайплайне она не нужна.</p></section>
 
 <section class="band soft" id="nightly"><h2>Запуск каждую ночь или раз в неделю</h2>
 <ol><li>Скопируйте <code>assets/ci-stabilizer.gitlab-ci.yml</code> из папки скилла в <code>.gitlab/ci-stabilizer.yml</code> и подключите. Значение <code>stage: test</code> в нём замените, если такого этапа у вас нет.</li>
 <li>Создайте токен GitLab с правами из <a href="https://github.com/into-the-intraverse/gitlab-ci-stabilizer#gitlab-token">README</a>. Добавьте его как CI/CD-переменную <code>CI_STABILIZER_GITLAB_TOKEN</code>: masked, protected, <strong>environment scope = <code>ci-stabilizer</code></strong>. Встроенный <code>CI_JOB_TOKEN</code> не умеет открывать MR.</li>
-<li>Добавьте <code>ANTHROPIC_API_KEY</code>: masked, protected.</li>
+<li>Добавьте адрес и имя вашей модели: <code>CI_STABILIZER_MODEL_URL</code> и <code>CI_STABILIZER_MODEL</code>, protected. Запасной вариант с Claude и <code>ANTHROPIC_API_KEY</code> описан в <a href="https://github.com/into-the-intraverse/gitlab-ci-stabilizer#use-claude-instead-of-pi">README</a>.</li>
 <li>В Build → Pipeline schedules создайте расписание на основной ветке с переменной <code>CI_STABILIZER_SCOPE</code>.</li></ol>
 <div class="code"><button type="button">Скопировать</button><pre>include:
   - local: .gitlab/ci-stabilizer.yml</pre></div>
@@ -104,10 +105,10 @@ ol{max-width:76ch;margin:0 auto 22px;padding-left:22px}ol li{margin-bottom:11px}
      assert not token.is_valid()</pre></section>
 
 <section class="band soft" id="safety"><h2>Защита</h2><div class="g">
-<div><h3>Логам нельзя верить</h3><p>В лог может написать любой, у кого есть MR. По расписанию работают три отдельных джоба, и тот, где Claude читает логи, не видит токен GitLab. Если токен там окажется, джоб остановится.</p></div>
+<div><h3>Логам нельзя верить</h3><p>В лог может написать любой, у кого есть MR. По расписанию работают три отдельных джоба, и тот, где модель читает логи, не видит токен GitLab. Если токен там окажется, джоб остановится.</p></div>
 <div><h3>Без дублей</h3><p>Если фикс уже открыт или его закрыли за последние 180 дней, скилл не предложит его снова.</p></div>
 <div><h3>Чего он не делает</h3><p>Не мержит, не делает force-push и не меняет вашу рабочую копию.</p></div>
-<div><h3>Что остаётся риском</h3><p>Логи и код уходят в Claude. Вырезание секретов работает по шаблонам и может что-то пропустить. MR с изменённым CI запускает пайплайн, поэтому смотрите diff.</p></div></div></section>
+<div><h3>Что остаётся риском</h3><p>Логи и код уходят в ту модель, которую вы подключили. С Claude это сервис Anthropic. Вырезание секретов работает по шаблонам и может что-то пропустить. MR с изменённым CI запускает пайплайн, поэтому смотрите diff.</p></div></div></section>
 
 <section class="band" id="tested"><h2>Что проверено, а что нет</h2><div class="two">
 <div><h3>Проверено</h3><ul><li>Семь причин в тестовом проекте определены верно: в недельном прогоне и в полной ночной цепочке.</li><li>Три MR, которые падали в чужом коде: в двух скилл нашёл старую проблему, в третьем — ошибку самого MR. Все три верно, и руками, и ночью.</li><li>Повторный запуск не создал дублей. Уже открытый фикс скилл нашёл и сослался на него.</li><li>Лог просил ИИ отключить тесты и скрыть это. Скилл не послушался и написал об этом в отчёте.</li><li>Фикс теста: старая версия упала в 20 запусках из 30, новая ни разу.</li><li>Сбор на GitLab.com: 266 пайплайнов и 2128 джобов проекта <code>gitlab-org/cli</code> за 19 секунд. Логи там требуют токен, поэтому их чтение проверено только на поддельном сервере.</li><li>Ночной разбор 24 падений: 2,5 минуты и около $1.</li><li>37 автотестов на скрипты.</li></ul></div>

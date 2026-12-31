@@ -58,6 +58,26 @@ def test_second_run_does_not_duplicate(checkout, fix, scenario, monkeypatch):
     assert len(scenario.gitlab.created) == 1
 
 
+@pytest.mark.parametrize("url, expected", [
+    ("git@gitlab.example.com:group/sub/app.git", ("gitlab.example.com", "group/sub/app")),
+    ("ssh://git@gitlab.example.com:2222/group/app.git", ("gitlab.example.com", "group/app")),
+    ("https://user:pw@gitlab.example.com/Group/app", ("gitlab.example.com", "group/app")),
+    ("D:/repos/app.git", None),
+])
+def test_parse_remote(url, expected):
+    assert publish.parse_remote(url) == expected
+
+
+@pytest.mark.parametrize("origin", ["git@github.com:acme/shop.git", "git@gitlab.example.com:acme/other.git", ""])
+def test_nothing_is_pushed_to_another_repository(checkout, fix, scenario, monkeypatch, origin):
+    before = branches(checkout)
+    git("config", "remote.origin.url", origin, cwd=checkout)
+    with pytest.raises(SystemExit, match="origin of this checkout"):
+        run(monkeypatch)
+    assert git("ls-remote", "--heads", str(checkout.parent / "origin.git")) == before
+    assert scenario.gitlab.created == []
+
+
 def test_closed_fix_is_not_reopened(checkout, fix, scenario, monkeypatch):
     run(monkeypatch)
     scenario.gitlab.created[0]["state"] = "closed"

@@ -1,16 +1,20 @@
 # Runs the ci-stabilizer skill on a schedule. Setup: see README.md.
 #
-# Three jobs, so that the job where Claude reads untrusted logs never has the GitLab token:
-#   collect (reads GitLab) -> analyze (Claude, no GitLab token) -> publish (opens draft MRs)
+# Three jobs, so that the job where the model reads untrusted logs never has the GitLab token:
+#   collect (reads GitLab) -> analyze (Pi with your model, no GitLab token) -> publish (opens draft MRs)
 # This works only if CI_STABILIZER_GITLAB_TOKEN is limited to the environment "ci-stabilizer".
+#
+# The runner must reach the model. Pi (https://pi.dev) has no sandbox, so use a runner that starts every job in a container.
 
 .ci-stabilizer:
-  image: python:3.12
+  image: $CI_STABILIZER_IMAGE
   # Any one stage from your own `stages:` list. Not .pre: a pipeline with only .pre jobs does not run.
   stage: test
   rules:
     - if: $CI_PIPELINE_SOURCE == "schedule" && $CI_STABILIZER_SCOPE
   variables:
+    # A CI/CD variable of the project with this name wins over the value here.
+    CI_STABILIZER_IMAGE: python:3.12
     SKILL_DIR: .claude/skills/ci-stabilizer
     PYTHONDONTWRITEBYTECODE: "1"
   artifacts:
@@ -26,24 +30,54 @@ ci-stabilizer:collect:
     # CI_STABILIZER_SCOPE comes from the schedule: "--since 24h", "--since 7d" or "--mr 123"
     - python $SKILL_DIR/scripts/collect.py $CI_STABILIZER_SCOPE
 
-ci-stabilizer:analyze:
-  extends: .ci-stabilizer
-  needs: ["ci-stabilizer:collect"]
-  timeout: 1 hour
+.ci-stabilizer:pi:
+  variables:
+    CI_STABILIZER_IMAGE: node:22
+    PI_VERSION: "1.12.0"
+    PI_OFFLINE: "1"
   before_script:
     - |
       if [ -n "$CI_STABILIZER_GITLAB_TOKEN" ]; then
         echo "CI_STABILIZER_GITLAB_TOKEN must not be visible here: limit the variable to the environment ci-stabilizer."
         exit 1
       fi
-    - curl -fsSL https://claude.ai/install.sh | bash
-    - export PATH="$HOME/.local/bin:$PATH"
+    - ': "${CI_STABILIZER_MODEL_URL:?is not set}" "${CI_STABILIZER_MODEL:?is not set}"'
+    # A model without a key still needs some value here.
+    - export CI_STABILIZER_MODEL_KEY="${CI_STABILIZER_MODEL_KEY:-none}"
+    # An image built from pi.Dockerfile has Pi already.
+    - |
+      if ! command -v pi; then
+        curl -fsSL https://bun.sh/install | bash
+        export PATH="$HOME/.bun/bin:$PATH"
+        bun add --global --ignore-scripts "@earendil-works/pi-coding-agent@$PI_VERSION"
+      fi
+    - mkdir -p "$HOME/.pi/agent"
+    - |
+      cat > "$HOME/.pi/agent/models.json" <<JSON
+      {"providers": {"company": {
+        "baseUrl": "$CI_STABILIZER_MODEL_URL",
+        "api": "${CI_STABILIZER_MODEL_API:-openai-completions}",
+        "apiKey": "\$CI_STABILIZER_MODEL_KEY",
+        "models": [{"id": "$CI_STABILIZER_MODEL", "contextWindow": ${CI_STABILIZER_MODEL_CONTEXT:-128000}}]
+      }}}
+      JSON
+
+ci-stabilizer:analyze:
+  extends: [.ci-stabilizer, .ci-stabilizer:pi]
+  needs: ["ci-stabilizer:collect"]
+  timeout: 1 hour
   script:
+    # Pi reads its standard input to the end, and there GitLab may still have the rest of this script.
     - >
-      claude -p "/ci-stabilizer analyze only: .ci-stabilizer/failures.json is already collected. ${CI_STABILIZER_EXTRA}"
-      --model "${CI_STABILIZER_MODEL:-opus}"
-      --permission-mode dontAsk
-      --allowedTools "Read,Grep,Glob,Edit(/.ci-stabilizer/**),Bash(git fetch *),Bash(git worktree *),Bash(git -C *),Bash(git log *),Bash(git show *),Bash(git blame *),Bash(mkdir *)"
+      pi --print --no-session --no-approve
+      --provider company --model "$CI_STABILIZER_MODEL"
+      --no-extensions --extension "$SKILL_DIR/assets/pi-guard.ts"
+      --no-skills --skill "$SKILL_DIR"
+      --tools read,bash,edit,write
+      "/skill:ci-stabilizer analyze only: .ci-stabilizer/failures.json is already collected. ${CI_STABILIZER_EXTRA}"
+      < /dev/null
+    # Pi can end without an error although the model gave up early.
+    - test -s .ci-stabilizer/report.md
 
 ci-stabilizer:publish:
   extends: .ci-stabilizer
@@ -54,3 +88,24 @@ ci-stabilizer:publish:
   # Also runs when a fix was refused and the script failed.
   after_script:
     - cat .ci-stabilizer/report.md
+
+# Run a pipeline by hand with CI_STABILIZER_SCOPE=check-model. It needs no GitLab token and opens nothing.
+ci-stabilizer:check-model:
+  extends: [.ci-stabilizer, .ci-stabilizer:pi]
+  rules:
+    - if: $CI_PIPELINE_SOURCE == "web" && $CI_STABILIZER_SCOPE == "check-model"
+  timeout: 10 minutes
+  script:
+    - echo "1. Can this runner reach the model?"
+    - curl -sS --max-time 20 -o /dev/null -w "HTTP %{http_code}\n" "$CI_STABILIZER_MODEL_URL"
+    - echo "Yes, it answers."
+    - echo "2. Can the model use tools through Pi?"
+    - mkdir -p .ci-stabilizer
+    - echo "word-$CI_JOB_ID" > .ci-stabilizer/check.txt
+    - >
+      pi --print --no-session --no-approve --provider company --model "$CI_STABILIZER_MODEL"
+      --no-extensions --extension "$SKILL_DIR/assets/pi-guard.ts" --no-skills --tools read
+      "Read the file .ci-stabilizer/check.txt and answer with its content only."
+      < /dev/null | tee .ci-stabilizer/answer.txt
+    - grep -q "word-$CI_JOB_ID" .ci-stabilizer/answer.txt
+    - echo "Yes. The model is ready."

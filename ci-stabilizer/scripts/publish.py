@@ -35,7 +35,6 @@ class FixError(Exception):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("--project", help="group/name; default: CI_PROJECT_PATH or the origin remote")
     parser.add_argument("--out", default=".ci-stabilizer")
     parser.add_argument("--max-mrs", type=int, default=5, help="refuse to open more than this many at once")
     parser.add_argument("--dry-run", action="store_true", help="check every fix, push and open nothing")
@@ -49,13 +48,17 @@ def main():
     if len(fixes) > args.max_mrs:
         stop(args, f"{len(fixes)} fixes, but --max-mrs is {args.max_mrs}. Keep the most valuable ones.")
 
-    client = GitLabClient.from_environment(args.project)
+    client = GitLabClient.from_environment()
     if not client.token:
         stop(args, "CI_STABILIZER_GITLAB_TOKEN is not set. Without it no merge request can be opened.")
     try:
-        target = client.get()["default_branch"]
+        project = client.get()
     except GitLabError as error:
         stop(args, str(error))
+    target = project["default_branch"]
+    if not os.environ.get("GITLAB_CI") and not origin_is(project):
+        stop(args, f"The origin of this checkout is not {client.base_url}/{client.project}, and the fixes are pushed to "
+                   "origin. Run this in a checkout of that project.")
 
     results = []
     for fix in fixes:
@@ -162,6 +165,21 @@ def lint(client, content):
 def push_remote(client):
     """Inside CI the checkout's own remote carries the job token, which cannot push by default."""
     return f"{client.base_url}/{client.project}.git" if os.environ.get("GITLAB_CI") else "origin"
+
+
+def origin_is(project):
+    origin = subprocess.run(["git", "config", "--get", "remote.origin.url"], capture_output=True, text=True)
+    addresses = [parse_remote(project.get(name) or "") for name in ("ssh_url_to_repo", "http_url_to_repo")]
+    found = parse_remote(origin.stdout.strip())
+    return found is not None and found in addresses
+
+
+def parse_remote(url):
+    """Host and path of a git address: https://host/group/app.git, ssh://git@host:22/group/app or git@host:group/app."""
+    match = re.match(r"(?:https?|ssh)://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+?)(?:\.git)?/?$", url) or re.match(
+        r"(?:[^@/]+@)([^:/]+):(.+?)(?:\.git)?/?$", url
+    )
+    return tuple(part.lower() for part in match.groups()) if match else None
 
 
 def identity():

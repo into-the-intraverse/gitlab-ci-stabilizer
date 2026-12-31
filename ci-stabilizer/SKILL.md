@@ -1,7 +1,7 @@
 ---
 name: ci-stabilizer
 description: Finds out why GitLab CI jobs fail, separates CI instability (flaky tests, races with services, registry or network errors, unpinned tools, lost runners) from real bugs in the code, and opens draft merge requests that fix the instability. Works on a period (last night, last week) or on one merge request. Use it whenever the user wants to stabilize GitLab CI, asks why pipelines or jobs keep failing, mentions flaky jobs or tests, says "it passes on retry", asks for a nightly or weekly CI failure report, or asks why the pipeline of a certain MR is red, even if they do not name this skill. Not for GitHub Actions, and not for writing a new pipeline from scratch.
-compatibility: Python 3.9+ and git; a GitLab token in CI_STABILIZER_GITLAB_TOKEN
+compatibility: Python 3.9+ and git; a GitLab token in CI_STABILIZER_GITLAB_TOKEN and the project link in CI_STABILIZER_GITLAB_PROJECT_URL
 ---
 
 # CI stabilizer
@@ -34,7 +34,8 @@ was collected for you (the request says "analyze only"), skip this step and step
 For one merge request, also collect `--since 7d --out .ci-stabilizer/week`. Whether the same job fails elsewhere is
 what separates a bug in that merge request from an unstable CI, and its own pipelines cannot show that.
 
-If it stops because of the token, tell the user what it printed. Do not look for a token elsewhere.
+If it stops because of the token or the project link, tell the user what it printed. Do not look for a token elsewhere, and
+do not guess the project.
 
 It writes `.ci-stabilizer/failures.json` and one cleaned log per failed job. Failures with the same job and
 the same normalized error are one group. Groups are split on text, so two groups can share one cause: merge

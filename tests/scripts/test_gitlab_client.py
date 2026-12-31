@@ -1,15 +1,35 @@
 import pytest
-from gitlab_client import GitLabClient, GitLabError, _parse_remote
+from gitlab_client import GitLabClient, GitLabError, parse_project_url
 
 
 @pytest.mark.parametrize("url, expected", [
-    ("git@gitlab.example.com:group/sub/app.git", ("gitlab.example.com", "group/sub/app")),
-    ("ssh://git@gitlab.example.com:2222/group/app.git", ("gitlab.example.com", "group/app")),
-    ("https://user:pw@gitlab.example.com/group/app", ("gitlab.example.com", "group/app")),
-    ("D:/repos/app.git", (None, None)),
+    ("https://gitlab.com/group/app", ("https://gitlab.com", "group/app")),
+    ("https://gitlab.example.com:8443/group/sub/app.git/", ("https://gitlab.example.com:8443", "group/sub/app")),
+    ("https://gitlab.com/app", (None, None)),
+    ("https://gitlab.com/group/app/-/pipelines", (None, None)),
+    ("https://user:pw@gitlab.com/group/app", (None, None)),
+    ("git@gitlab.com:group/app.git", (None, None)),
+    ("group/app", (None, None)),
 ])
-def test_parse_remote(url, expected):
-    assert _parse_remote(url) == expected
+def test_parse_project_url(url, expected):
+    assert parse_project_url(url) == expected
+
+
+@pytest.mark.parametrize("link, problem", [(None, "is not set"), ("group/app", "is not a link")])
+def test_project_is_never_guessed_from_origin(checkout, monkeypatch, link, problem):
+    monkeypatch.delenv("CI_STABILIZER_GITLAB_PROJECT_URL")
+    if link:
+        monkeypatch.setenv("CI_STABILIZER_GITLAB_PROJECT_URL", link)
+    with pytest.raises(SystemExit, match=f"CI_STABILIZER_GITLAB_PROJECT_URL {problem}"):
+        GitLabClient.from_environment()
+
+
+def test_pipeline_knows_its_project(checkout, monkeypatch):
+    monkeypatch.delenv("CI_STABILIZER_GITLAB_PROJECT_URL")
+    monkeypatch.setenv("CI_SERVER_URL", "https://gitlab.example.com")
+    monkeypatch.setenv("CI_PROJECT_PATH", "acme/shop")
+    found = GitLabClient.from_environment()
+    assert (found.base_url, found.project) == ("https://gitlab.example.com", "acme/shop")
 
 
 def client(scenario, token="test-token"):

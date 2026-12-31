@@ -3,11 +3,12 @@
 import json
 import os
 import re
-import subprocess
 import time
 import urllib.error
 import urllib.parse
 import urllib.request
+
+PROJECT_URL = "CI_STABILIZER_GITLAB_PROJECT_URL"
 
 
 class GitLabError(Exception):
@@ -24,19 +25,16 @@ class GitLabClient:
         self._api = f"{self.base_url}/api/v4/projects/{urllib.parse.quote(project, safe='')}"
 
     @classmethod
-    def from_environment(cls, project=None):
-        """Use GITLAB_* or the predefined CI_* variables, then fall back to the `origin` remote."""
-        base_url = os.environ.get("GITLAB_URL") or os.environ.get("CI_SERVER_URL")
-        project = project or os.environ.get("GITLAB_PROJECT") or os.environ.get("CI_PROJECT_PATH")
+    def from_environment(cls):
+        """The project comes from its link, in a pipeline from GitLab itself. It is never guessed from a git remote."""
+        link = os.environ.get(PROJECT_URL)
+        if link:
+            base_url, project = parse_project_url(link)
+        else:
+            base_url, project = os.environ.get("CI_SERVER_URL"), os.environ.get("CI_PROJECT_PATH")
         if not base_url or not project:
-            host, path = _parse_remote(_origin_url())
-            base_url = base_url or (f"https://{host}" if host else None)
-            project = project or path
-        if not base_url or not project:
-            raise SystemExit(
-                "Cannot tell which GitLab project to use. Run inside its git checkout, "
-                "or set GITLAB_URL and pass --project group/name."
-            )
+            problem = "is not a link to a GitLab project" if link else "is not set"
+            raise SystemExit(f"{PROJECT_URL} {problem}. It needs the full link, like https://gitlab.com/group/project.")
         return cls(base_url, project, os.environ.get("CI_STABILIZER_GITLAB_TOKEN"))
 
     def get(self, path="", **params):
@@ -83,13 +81,6 @@ class GitLabClient:
                 time.sleep(2**attempt)
 
 
-def _origin_url():
-    result = subprocess.run(["git", "remote", "get-url", "origin"], capture_output=True, text=True)
-    return result.stdout.strip()
-
-
-def _parse_remote(url):
-    match = re.match(r"(?:https?|ssh)://(?:[^@/]+@)?([^/:]+)(?::\d+)?/(.+?)(?:\.git)?/?$", url) or re.match(
-        r"(?:[^@/]+@)([^:/]+):(.+?)(?:\.git)?/?$", url
-    )
-    return match.groups() if match else (None, None)
+def parse_project_url(url):
+    match = re.fullmatch(r"(https?://[^/@\s?#]+)/([^/@\s?#]+(?:/[^/@\s?#]+)+)", url.strip().rstrip("/").removesuffix(".git"))
+    return match.groups() if match and "/-/" not in url else (None, None)

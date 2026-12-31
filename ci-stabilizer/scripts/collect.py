@@ -30,7 +30,7 @@ NO_TOKEN = f"CI_STABILIZER_GITLAB_TOKEN is not set. To collect failures it needs
 
 def main():
     args = parse_args()
-    client = GitLabClient.from_environment(args.project)
+    client = GitLabClient.from_environment()
     now = datetime.now(timezone.utc)
     since = None if args.mr else now - args.since
     out = prepare_output(Path(args.out))
@@ -80,7 +80,6 @@ def parse_args():
     scope = parser.add_mutually_exclusive_group(required=True)
     scope.add_argument("--since", type=parse_duration, help="how far back to look: 24h, 7d")
     scope.add_argument("--mr", type=lambda v: int(v.lstrip("!")), help="one merge request, all its pipelines")
-    parser.add_argument("--project", help="group/name; default: CI_PROJECT_PATH or the origin remote")
     parser.add_argument("--out", default=".ci-stabilizer")
     parser.add_argument("--max-jobs", type=int, default=300, help="download at most this many logs, newest first")
     return parser.parse_args()
@@ -242,7 +241,7 @@ def access_hint(client, error):
     if error.status in (401, 403):
         return f"CI_STABILIZER_GITLAB_TOKEN was rejected: expired, or it lacks access to this project or {READ_PERMISSIONS}."
     if error.status == 404:
-        return f"No such project or merge request, or the token cannot see it: {client.project}"
+        return f"No such project or merge request, or the token cannot see it: {client.base_url}/{client.project}"
     return ""
 
 

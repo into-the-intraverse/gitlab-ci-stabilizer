@@ -301,6 +301,9 @@ class ShopScenario:
             self.gitlab.mr_pipelines.setdefault(int(ref.split("/")[2]), []).append(pipeline)
 
 
+ORIGIN = "git@gitlab.example.com:acme/shop.git"
+
+
 def create_repository(root):
     """A checkout with a bare `origin`, as a developer would have it."""
     root = Path(root)
@@ -319,7 +322,9 @@ def create_repository(root):
     run("config", "commit.gpgsign", "false", cwd=checkout)
     run("add", "-A", cwd=checkout)
     run("commit", "-m", "Shop", cwd=checkout)
-    run("remote", "add", "origin", str(origin), cwd=checkout)
+    run("remote", "add", "origin", ORIGIN, cwd=checkout)
+    # The address looks real, but git uses the local repository.
+    run("config", f"url.{origin.as_posix()}.insteadOf", ORIGIN, cwd=checkout)
     run("push", "-u", "origin", "master", cwd=checkout)
     return checkout
 
@@ -332,7 +337,8 @@ def serve(build, default_port):
     args = parser.parse_args()
     scenario = build(args.root, args.port)
     threading.Thread(target=scenario.gitlab.server.serve_forever, daemon=True).start()
-    print(f"GITLAB_URL={scenario.gitlab.url} GITLAB_PROJECT=acme/shop CI_STABILIZER_GITLAB_TOKEN={scenario.gitlab.token}", flush=True)
+    print(f"CI_STABILIZER_GITLAB_PROJECT_URL={scenario.gitlab.url}/acme/shop "
+          f"CI_STABILIZER_GITLAB_TOKEN={scenario.gitlab.token}", flush=True)
     while True:
         time.sleep(0.5)
         (args.root / "created_mrs.json").write_text(json.dumps(scenario.gitlab.created, indent=2), encoding="utf-8")
